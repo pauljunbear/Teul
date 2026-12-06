@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
-import { chromium } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const output = path.resolve('../release/mixed-paint-2026-09-28');
 const runtime = `node${process.versions.node.split('.')[0]}`;
@@ -32,7 +32,7 @@ try {
   const node = await Promise.all(
     ['Day', 'Night'].map(mode => module.mixedPaintCompositionFixture(mode))
   );
-  browser = await chromium.launch({ headless: true });
+  browser = await launchStudioChromium();
   receipt.browser = browser.version();
   const page = await browser.newPage({ viewport: { width: 850, height: 780 } });
   page.on('pageerror', error => receipt.errors.push(error.message));

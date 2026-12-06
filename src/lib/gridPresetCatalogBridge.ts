@@ -105,7 +105,6 @@ export function createGridPresetCatalogLoader() {
       };
       const cancel = () => finish('Grid catalog request cancelled.');
       const receive = (event: MessageEvent) => {
-        if (event.source !== host) return;
         try {
           const message = Object.getOwnPropertyDescriptor(event.data, 'pluginMessage')?.value;
           if (

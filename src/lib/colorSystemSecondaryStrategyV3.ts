@@ -433,12 +433,6 @@ export function classifyColorSystemSecondaryLightnessV3(
   return 'mid';
 }
 
-export function isColorSystemSecondaryNeutralHexV3(hex: string): boolean {
-  return (
-    colorSystemSecondaryOklchFromHexV3(hex).c < COLOR_SYSTEM_SECONDARY_NEUTRAL_MAXIMUM_CHROMA_V3
-  );
-}
-
 /**
  * OKLCH hue in degrees: red sits near 30°, yellow near 90°, green near 145°,
  * cyan near 195°, blue near 265°, magenta near 330°. The number is the fact;

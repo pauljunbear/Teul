@@ -13,6 +13,7 @@ import { SealedAssetStore } from '../../services/guideline-intake/dist/assets.js
 import { createIntakeHttpServer } from '../../services/guideline-intake/dist/http.js';
 import { createWebsiteCaptureProcessor } from '../../services/guideline-intake/dist/websiteCapture.js';
 import { IntakeError } from '../../services/guideline-intake/dist/protocol.js';
+import { launchStudioChromium, launchStudioChromiumServer } from './playwrightLaunch.mjs';
 
 // Real local capture/service/browser modules with authored HTML only; no live website or host qualification.
 const fixtureUrl = 'https://fixture.example/brand';
@@ -59,7 +60,7 @@ function attachFixtureApi(vite) {
 }
 const server = await createServer({
   mode: 'guideline-proof',
-  server: { host: '127.0.0.1', port: 0, watch: null, hmr: false },
+  server: { host: '127.0.0.1', port: 0, watch: null, hmr: false, fs: { allow: [path.resolve('..')] } },
   plugins: [{ name: 'website-proof-service', configureServer: attachFixtureApi }],
 });
 const save = async (name, contents) => {
@@ -104,7 +105,7 @@ try {
     }),
     async launch(signal) {
       signal.throwIfAborted();
-      const instance = await chromium.launchServer({
+      const instance = await launchStudioChromiumServer({
         headless: true,
         host: '127.0.0.1',
         args: [
@@ -112,7 +113,6 @@ try {
           '--no-proxy-server',
           '--host-resolver-rules=MAP * ~NOTFOUND',
         ],
-        ...(process.env.STUDIO_CHROME ? { executablePath: process.env.STUDIO_CHROME } : {}),
       });
       processes.add(instance);
       try {
@@ -148,10 +148,7 @@ try {
         : null,
   });
   service.start();
-  browser = await chromium.launch({
-    headless: true,
-    ...(process.env.STUDIO_CHROME ? { executablePath: process.env.STUDIO_CHROME } : {}),
-  });
+  browser = await launchStudioChromium();
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1100 },
     acceptDownloads: true,

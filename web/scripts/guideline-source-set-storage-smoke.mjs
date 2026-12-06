@@ -1,10 +1,11 @@
 import { chooseGuidelineTask } from './guideline-task-navigation.mjs';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { createServer } from 'vite';
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 // Pin both storage and its envelope reader to the pre-source-set client.
 const prior = id =>
@@ -91,7 +92,7 @@ try {
         .map((color, i) => ({ colorId: color.id, position: i, locked: true })),
     }),
   });
-  browser = await chromium.launch({ headless: true });
+  browser = await launchStudioChromium();
   receipt.browser = browser.version();
   const context = await browser.newContext({ acceptDownloads: true });
   await context.route('**/*', route => {

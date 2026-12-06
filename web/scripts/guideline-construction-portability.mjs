@@ -1,8 +1,8 @@
 import { createServer } from 'vite';
-import { chromium } from '@playwright/test';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const output = path.resolve('../release/guideline-construction-portability');
 await mkdir(output, { recursive: true });
@@ -54,7 +54,7 @@ try {
       ))
   )
     throw new Error('V1 differs from the recorded Node24 baseline.');
-  browser = await chromium.launch({ headless: true });
+  browser = await launchStudioChromium();
   const page = await browser.newPage();
   const url = server.resolvedUrls.local[0];
   await page.route('**/__runtime-check', route =>

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
-import { chromium } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const output = path.resolve('../release/composition-application-2026-09-28');
 const runtime = `node${process.versions.node.split('.')[0]}`;
@@ -28,7 +28,7 @@ try {
   await server.listen();
   const fixture = await server.ssrLoadModule('/fixtures/guidelines/composition-panel-fixture.ts');
   const node = await fixture.compositionPanelFixture();
-  browser = await chromium.launch({ headless: true });
+  browser = await launchStudioChromium();
   receipt.browser = browser.version();
   const page = await browser.newPage({ viewport: { width: 900, height: 480 } });
   page.on('pageerror', error => receipt.errors.push(error.message));

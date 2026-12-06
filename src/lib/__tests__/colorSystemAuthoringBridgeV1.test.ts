@@ -332,4 +332,82 @@ describe('authoring entry-point routing', () => {
     expect(host.notify).toHaveBeenCalledTimes(3);
     for (const handler of Object.values(backend)) expect(handler).not.toHaveBeenCalled();
   });
+
+  it('posts correlated INVALID_REQUEST replies for malformed authoring/model requests and cancellations without invoking accessors or inherited IDs', async () => {
+    const { host, send } = await router('candidate');
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await send({ ...request, action: 'create' });
+    await send({ ...cancel, targetRequestId: 'bad id with spaces' });
+    await send({
+      type: 'read-color-system-model-v1',
+      requestId: 'model:1',
+      source: 'guideline-json',
+      json: '{}',
+      ownerApproved: true,
+    });
+    await send({
+      type: 'cancel-color-system-model-v1',
+      requestId: 'model-cancel:1',
+      targetRequestId: '',
+    });
+    const requestIdGetter = vi.fn(() => 'accessor:1');
+    await send(
+      Object.defineProperty({ type: 'color-system-authoring-v1', action: 'create' }, 'requestId', {
+        enumerable: true,
+        get: requestIdGetter,
+      })
+    );
+    const inheritedId = Object.assign(Object.create({ requestId: 'inherited:1' }), {
+      type: 'color-system-authoring-v1',
+      action: 'create',
+    });
+    await send(inheritedId);
+    await send({ ...request, requestId: 'spaces are invalid', action: 'create' });
+
+    expect(requestIdGetter).not.toHaveBeenCalled();
+    expect(host.notify).toHaveBeenCalledTimes(7);
+    expect(host.ui.postMessage.mock.calls).toEqual([
+      [
+        {
+          type: 'color-system-authoring-result-v1',
+          requestId: 'author:1',
+          success: false,
+          code: 'INVALID_REQUEST',
+          error: 'Invalid color-system authoring request.',
+        },
+      ],
+      [
+        {
+          type: 'color-system-authoring-result-v1',
+          requestId: 'cancel:1',
+          success: false,
+          code: 'INVALID_REQUEST',
+          error: 'Invalid color-system authoring request.',
+        },
+      ],
+      [
+        {
+          type: 'color-system-model-result-v1',
+          requestId: 'model:1',
+          success: false,
+          code: 'INVALID_REQUEST',
+          error: 'Invalid color-system model request.',
+        },
+      ],
+      [
+        {
+          type: 'color-system-model-result-v1',
+          requestId: 'model-cancel:1',
+          success: false,
+          code: 'INVALID_REQUEST',
+          error: 'Invalid color-system model request.',
+        },
+      ],
+    ]);
+    for (const [message] of host.ui.postMessage.mock.calls) {
+      expect(validatePluginToUIMessage(message).valid).toBe(true);
+    }
+    for (const handler of Object.values(backend)) expect(handler).not.toHaveBeenCalled();
+  });
 });

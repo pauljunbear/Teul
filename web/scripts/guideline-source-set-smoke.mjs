@@ -1,10 +1,11 @@
 import { chooseGuidelineTask } from './guideline-task-navigation.mjs';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { createServer, preview } from 'vite';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const oldCodecSource = execFileSync(
   'git',
@@ -57,7 +58,7 @@ let browser, production;
 try {
   production = await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: true } });
   const url = production.resolvedUrls.local[0];
-  browser = await chromium.launch({ headless: true });
+  browser = await launchStudioChromium();
   receipt.browser = browser.version();
   const context = await browser.newContext({
     acceptDownloads: true,
@@ -309,7 +310,7 @@ try {
     combined.getByRole('status').filter({ hasText: 'Previous set saved' })
   ).toBeVisible();
   const refreshedPending = JSON.parse(await save());
-  expect(refreshedPending.schemaVersion).toBe('teul.source-set-project.v4');
+  expect(refreshedPending.schemaVersion).toBe('teul.source-set-project.v6');
   expect(refreshedPending.review).toBeNull();
   expect(JSON.parse(refreshedPending.refresh.previousProjectJson)).toEqual(stored);
   expect(refreshedPending.draft.entries.find(e => e.id === entryId).projectJson).toBe(updatedPdf);
@@ -334,7 +335,7 @@ try {
   expect((await codec.readSourceSetProject(restoredJson)).status).toBe('opened');
   expect(await oldCodec.readSourceSetProject(restoredJson)).toEqual({
     status: 'read-only',
-    version: 'teul.source-set-project.v4',
+    version: 'teul.source-set-project.v6',
   });
   await open(restoredJson);
   await expect(gradient.getByRole('button', { name: 'SVG', exact: true })).toBeEnabled();

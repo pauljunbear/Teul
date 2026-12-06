@@ -1,5 +1,5 @@
 import { createSourceReviewCompiler } from './sourceReview';
-import type { SourceReviewDraft, SourceReviewedSource } from './sourceReviewContracts';
+import type { SourceReviewDraft } from './sourceReviewContracts';
 import { assertWebsiteInventory, websiteId } from './websiteInventory';
 import {
   buildWebsiteModel,
@@ -10,10 +10,6 @@ import {
 export const WEBSITE_DRAFT_VERSION = 'teul.website-review-draft.v1' as const;
 export const WEBSITE_REVIEW_VERSION = 'teul.website-reviewed.v1' as const;
 export type WebsiteReviewDraft = SourceReviewDraft<typeof WEBSITE_DRAFT_VERSION>;
-export type WebsiteReviewedSource = SourceReviewedSource<
-  typeof WEBSITE_DRAFT_VERSION,
-  typeof WEBSITE_REVIEW_VERSION
->;
 const compiler = createSourceReviewCompiler({
   draftVersion: WEBSITE_DRAFT_VERSION,
   reviewVersion: WEBSITE_REVIEW_VERSION,

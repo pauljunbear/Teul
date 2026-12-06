@@ -1,8 +1,9 @@
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { createServer } from 'vite';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 const server = await createServer({
   mode: 'guideline-proof',
   server: { host: '127.0.0.1', port: 0, watch: null, hmr: false },
@@ -12,10 +13,7 @@ const url = server.resolvedUrls.local[0],
   runtime = `node${process.versions.node.split('.')[0]}`;
 const output = path.resolve('../release/guideline-native-refresh');
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({
-  headless: true,
-  ...(process.env.STUDIO_CHROME ? { executablePath: process.env.STUDIO_CHROME } : {}),
-});
+const browser = await launchStudioChromium();
 const context = await browser.newContext({
   acceptDownloads: true,
   viewport: { width: 1440, height: 1100 },

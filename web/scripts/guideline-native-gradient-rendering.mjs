@@ -1,9 +1,9 @@
 import { createServer } from 'vite';
-import { chromium } from '@playwright/test';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const output = path.resolve('../release/guideline-native-gradient');
 await mkdir(output, { recursive: true });
@@ -24,7 +24,7 @@ try {
     '/fixtures/guidelines/native-gradient-comparison-fixture.ts'
   );
   const nodeComposition = await compositionFixture.nativeGradientComparisonFixture();
-  browser = await chromium.launch({ headless: true });
+  browser = await launchStudioChromium();
   const page = await browser.newPage({
     viewport: { width: 960, height: 620 },
     deviceScaleFactor: 1,

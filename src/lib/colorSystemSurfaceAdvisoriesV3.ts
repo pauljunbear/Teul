@@ -311,8 +311,6 @@ export const SURFACE_ADVISORY_CONSTANTS_V3 = {
   },
 } as const satisfies Record<string, SurfaceAdvisoryConstantV3>;
 
-export type SurfaceAdvisoryConstantIdV3 = keyof typeof SURFACE_ADVISORY_CONSTANTS_V3;
-
 const CONSTANTS = SURFACE_ADVISORY_CONSTANTS_V3;
 
 // ============================================

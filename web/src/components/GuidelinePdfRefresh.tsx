@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import workerSrc from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { downloadText } from '../lib/download';
-import { CAPTURE_LIMITS } from '../lib/guideline/evidence';
 import type { GuidelineCaptureAny } from '../lib/guideline/evidenceV2';
 import type { GuidelineReviewDraftV2 } from '../lib/guideline/reviewV2';
 import type { GuidelineReviewDraftV4 } from '../lib/guideline/reviewV4';
-import { openGuidelinePdf } from '../lib/guideline/pdf';
-import { capturePdfPagesV2 } from '../lib/guideline/pdfV2';
+import type { GuidelinePdf } from '../lib/guideline/pdf';
+import { loadPdfEngine, openGuidelinePdfFile } from '../lib/guideline/loadPdfEngine';
 import { parseGuidelinePages } from '../lib/guideline/pdfPages';
 import { proposePdfRefresh, type PdfRefreshProposal } from '../lib/guideline/pdfRefresh';
 
@@ -51,14 +49,10 @@ export function GuidelinePdfRefresh({
     setError('');
     setProposal(null);
     setCount(50);
-    let pdf: Awaited<ReturnType<typeof openGuidelinePdf>> | null = null;
+    let pdf: GuidelinePdf | null = null;
     try {
-      if (file.size > CAPTURE_LIMITS.pdfBytes) throw new Error('Choose a PDF smaller than 50 MiB.');
-      pdf = await openGuidelinePdf(new Uint8Array(await file.arrayBuffer()), file.name, {
-        workerSrc,
-        standardFontDataUrl: `${import.meta.env.BASE_URL}pdf-fonts/`,
-        signal: controller.signal,
-      });
+      pdf = await openGuidelinePdfFile(file, controller.signal);
+      const { capturePdfPagesV2 } = await loadPdfEngine();
       const updated = await capturePdfPagesV2(pdf, parseGuidelinePages(pages, pdf.pageCount), {
         signal: controller.signal,
       });

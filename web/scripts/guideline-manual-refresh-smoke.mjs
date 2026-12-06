@@ -1,10 +1,11 @@
 import { chooseGuidelineTask } from './guideline-task-navigation.mjs';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { createServer, preview } from 'vite';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { guidelineProjectView } from './guideline-project-view.mjs';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 // Node constructs the selected-design fixture only; actual PDF crops and confirmations come from the production UI.
 const fixtureServer = await createServer({
@@ -47,7 +48,7 @@ let browser, production, page;
 try {
   production = await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: true } });
   const url = production.resolvedUrls.local[0];
-  browser = await chromium.launch({ headless: true });
+  browser = await launchStudioChromium();
   receipt.browser = browser.version();
   const context = await browser.newContext({
     acceptDownloads: true,
@@ -273,7 +274,7 @@ try {
   );
   await page.getByRole('button', { name: 'Apply my review', exact: true }).click();
   await page.getByRole('button', { name: 'Check previous designs', exact: true }).click();
-  for (const kind of ['gradient', 'extension', 'application'])
+  for (const kind of ['Gradient', 'Scale', 'Composition'])
     await expect(page.getByText(`${kind} · ready to restore`, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Restore available designs', exact: true }).click();
   const recovered = await save();

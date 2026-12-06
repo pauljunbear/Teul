@@ -1,8 +1,9 @@
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { createServer, preview } from 'vite';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 // Fixture construction runs in Node. The browser uses only the production bundle and public UI.
 const fixtureServer = await createServer({
@@ -157,7 +158,7 @@ let production, browser;
 try {
   production = await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: true } });
   const url = production.resolvedUrls.local[0];
-  browser = await chromium.launch({ headless: true });
+  browser = await launchStudioChromium();
   receipt.browser = browser.version();
   const context = await browser.newContext({
     acceptDownloads: true,
@@ -240,7 +241,7 @@ try {
   const choose = app.getByRole('combobox', { name: /^Decision for / });
   await choose.selectOption('rejected');
   await expect(renew).toBeDisabled();
-  await expect(app.getByText(/This extension remains unapproved/)).toBeVisible();
+  await expect(app.getByText(/These additions remain unapproved/)).toBeVisible();
   await choose.selectOption('accepted');
   await expect(renew).toBeEnabled();
   checks.push(

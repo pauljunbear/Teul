@@ -1,4 +1,4 @@
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,6 +7,7 @@ import path from 'node:path';
 import { startIntakeHost } from '../../services/guideline-intake/dist/host.js';
 import { loadHostAssets } from '../../services/guideline-intake/dist/hostAssets.js';
 import { chooseGuidelineTask } from './guideline-task-navigation.mjs';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const output = path.resolve('../release/guideline-host');
 const runtime = `node${process.versions.node.split('.')[0]}`;
@@ -45,7 +46,7 @@ try {
   });
   expect((await fetch(url)).status).toBe(401);
   expect((await fetch(`${url}/readyz`)).status).toBe(200);
-  browser = await chromium.launch({ headless: true });
+  browser = await launchStudioChromium();
   receipt.browser = browser.version();
   const context = await browser.newContext({
     acceptDownloads: true,

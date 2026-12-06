@@ -1,9 +1,10 @@
 import { chooseGuidelineTask } from './guideline-task-navigation.mjs';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { preview } from 'vite';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 // Exercise the shipped browser flow and its downloaded artifacts, not an internal parser API.
 const output = path.resolve('../release/guideline-numeric');
@@ -60,10 +61,7 @@ let page;
 let url;
 try {
   url = server.resolvedUrls.local[0];
-  browser = await chromium.launch({
-    headless: true,
-    ...(process.env.STUDIO_CHROME ? { executablePath: process.env.STUDIO_CHROME } : {}),
-  });
+  browser = await launchStudioChromium();
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1100 },
     acceptDownloads: true,
@@ -415,7 +413,7 @@ try {
     ['RGB 18 / 110 / 120', '#126E78'],
     ['RGB 19 / 110 / 120', '#136E78'],
   ]);
-  expect(tableProject.capture.extractionVersion).toBe('teul.pdf-evidence.v2-table-4/pdfjs-6.3.289');
+  expect(tableProject.capture.extractionVersion).toBe('teul.pdf-evidence.v2-table-5/pdfjs-6.3.289');
   expect(tableProject.capture.identity.sha256).toBe(`sha256:${fixtureHashes['harbor-table.pdf']}`);
   expect(tableProject.review).toBeNull();
   const tableButton = page.getByRole('button', {

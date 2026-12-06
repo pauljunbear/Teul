@@ -1,10 +1,11 @@
 import { chooseGuidelineTask } from './guideline-task-navigation.mjs';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { createServer, preview } from 'vite';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { assertGradientReplay } from './assert-gradient-replay.mjs';
 import { holdGradientResults } from './hold-gradient-results.mjs';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const server = await createServer({
   mode: 'guideline-proof',
@@ -15,7 +16,7 @@ const url = production.resolvedUrls.local[0],
   runtime = `node${process.versions.node.split('.')[0]}`;
 const output = path.resolve('../release/guideline-gradients');
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ headless: true });
+const browser = await launchStudioChromium();
 const context = await browser.newContext({
   acceptDownloads: true,
   viewport: { width: 1440, height: 1100 },
@@ -111,7 +112,7 @@ try {
   );
   const json = await download(page, 'Download project'),
     saved = JSON.parse(json);
-  expect(saved.schemaVersion).toBe('teul.guideline-workspace.v7');
+  expect(saved.schemaVersion).toBe('teul.guideline-workspace.v9');
   expect(JSON.parse(saved.sourceProjectJson).selection).toBeNull();
   expect(saved.gradientSelection.design).toEqual(design);
   await page.reload();
@@ -176,7 +177,7 @@ try {
   );
   await render.close();
   checks.push(
-    'Workspace V7, offline reopen and independent Node replay preserve exact paint, controls, locks and CSS/SVG bytes, with independently passing receipt bounds; CSS/SVG renders differ by at most 2/255 per channel.'
+    'Workspace V9, offline reopen and independent Node replay preserve exact paint, controls, locks and CSS/SVG bytes, with independently passing receipt bounds; CSS/SVG renders differ by at most 2/255 per channel.'
   );
   await pdf.screenshot({ path: path.join(output, `${runtime}-desktop.png`) });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -188,12 +189,16 @@ try {
   await pdf.screenshot({ path: path.join(output, `${runtime}-mobile.png`) });
   await page.setViewportSize({ width: 1440, height: 1100 });
   await pdf.getByLabel('Lock stop 2', { exact: true }).uncheck();
-  await expect(pdf.locator('.guideline-gradient-preview')).toHaveCount(0);
-  await expect(pdf.getByRole('button', { name: 'SVG', exact: true })).toHaveCount(0);
+  await expect(pdf).toContainText(
+    'Showing the last generated gradient. Your current edits have not been generated.'
+  );
+  await expect(pdf.locator('.guideline-gradient-preview')).toBeVisible();
+  expect(await download(pdf, 'SVG')).toBe(artifacts.SVG);
   await pdf.getByLabel('Stop 2 position', { exact: true }).fill('0');
   await make(pdf).click();
   await expect(pdf.getByRole('alert')).toBeVisible();
-  await expect(pdf.locator('.guideline-gradient-preview')).toHaveCount(0);
+  await expect(pdf.locator('.guideline-gradient-preview')).toBeVisible();
+  expect(await download(pdf, 'SVG')).toBe(artifacts.SVG);
   await pdf.getByLabel('Stop 2 position', { exact: true }).fill('20');
   for (let i = 0; i < 3; i++) {
     const checkbox = pdf.getByLabel('Lock stop 2', { exact: true });
@@ -203,7 +208,7 @@ try {
   await expect(rows).toHaveCount(2);
   await expect(pdf.getByRole('button', { name: /Remove stop/ })).toHaveCount(0);
   checks.push(
-    'Controls fit at 390px with keyboard focus; edits remove stale exports, duplicate positions fail closed, and removal preserves two endpoints.'
+    'Controls fit at 390px with keyboard focus; edits warn while retaining the last generated gradient, duplicate positions fail closed without replacing retained exports, and removal preserves two endpoints.'
   );
 
   await page.locator('summary').filter({ hasText: 'Read from Figma' }).click();
@@ -227,6 +232,8 @@ try {
     .click();
   const library = native.locator('.guideline-local');
   await library.locator('summary').filter({ hasText: 'Saved revisions' }).click();
+  const legacyProject = JSON.parse(legacy);
+  const legacyAngle = String(legacyProject.selection.design.angleDegrees);
   for (const action of ['Open saved project', 'Open revision 1']) {
     await gradient.getByLabel('Angle', { exact: true }).fill('43');
     await holdGradientResults(page);
@@ -234,13 +241,12 @@ try {
     await expect.poll(() => page.evaluate(() => window.gradientResultHold.held.length)).toBe(1);
     await page.evaluate(() => window.gradientResultHold.restore());
     await library.getByRole('button', { name: action, exact: true }).click();
+    await expect(gradient.getByLabel('Angle', { exact: true })).toHaveValue(legacyAngle);
     await expect(gradient.locator('.guideline-gradient-preview')).toBeVisible();
     expect(await page.evaluate(() => window.gradientResultHold.release())).toBe(1);
-    await expect(gradient.getByLabel('Angle', { exact: true })).toHaveValue(
-      String(JSON.parse(legacy).selection.design.angleDegrees)
-    );
+    await expect(gradient.getByLabel('Angle', { exact: true })).toHaveValue(legacyAngle);
     await expect(gradient.locator('.guideline-gradient-preview')).toBeVisible();
-    expect(JSON.parse(await download(native, 'Save Figma project'))).toEqual(JSON.parse(legacy));
+    expect(JSON.parse(await download(native, 'Save Figma project'))).toEqual(legacyProject);
   }
   checks.push(
     'Legacy projects open/save without migration. A held real-worker reply cannot replace a newer local open or historical-revision open.'

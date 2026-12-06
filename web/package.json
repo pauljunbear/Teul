@@ -18,18 +18,18 @@
     "test:authoring": "node scripts/authoring-smoke.mjs",
     "test:authoring-performance": "node scripts/authoring-performance.mjs",
     "test:guidelines": "node scripts/guideline-smoke.mjs",
-    "test:guideline-native-assistance": "npm --prefix ../services/guideline-intake run build && node scripts/guideline-native-assistance-smoke.mjs",
-    "test:guideline-assistance": "npm --prefix ../services/guideline-intake run build && node scripts/guideline-assistance-smoke.mjs",
+    "test:guideline-native-assistance": "node ../scripts/ensure-intake-build.mjs && node scripts/guideline-native-assistance-smoke.mjs",
+    "test:guideline-assistance": "node ../scripts/ensure-intake-build.mjs && node scripts/guideline-assistance-smoke.mjs",
     "test:guideline-source-set": "node scripts/guideline-source-set-smoke.mjs",
     "test:guideline-numeric": "node scripts/guideline-numeric-smoke.mjs",
     "test:guideline-statement-review": "node scripts/guideline-statement-review-smoke.mjs",
     "test:guideline-manual-refresh": "node scripts/guideline-manual-refresh-smoke.mjs",
     "test:guideline-manual": "node scripts/guideline-manual-smoke.mjs",
-    "test:guideline-figma": "npm --prefix ../services/guideline-intake run build && node scripts/guideline-figma-smoke.mjs",
-    "test:guideline-figma-review": "npm --prefix ../services/guideline-intake run build && node scripts/guideline-figma-review-smoke.mjs",
+    "test:guideline-figma": "node ../scripts/ensure-intake-build.mjs && node scripts/guideline-figma-smoke.mjs",
+    "test:guideline-figma-review": "node ../scripts/ensure-intake-build.mjs && node scripts/guideline-figma-review-smoke.mjs",
     "test:guideline-capacity": "node scripts/guideline-capacity.mjs",
-    "test:guideline-website": "npm --prefix ../services/guideline-intake run build && node scripts/guideline-website-smoke.mjs",
-    "test:guideline-cross-format": "npm --prefix ../services/guideline-intake run build && node scripts/guideline-cross-format.mjs",
+    "test:guideline-website": "node ../scripts/ensure-intake-build.mjs && node scripts/guideline-website-smoke.mjs",
+    "test:guideline-cross-format": "node ../scripts/ensure-intake-build.mjs && node scripts/guideline-cross-format.mjs",
     "test:guideline-output-recovery": "node scripts/guideline-output-recovery-smoke.mjs",
     "test:guideline-refresh": "node scripts/guideline-refresh-smoke.mjs",
     "test:guideline-gradients": "node scripts/guideline-gradient-smoke.mjs",
@@ -47,8 +47,8 @@
     "test:guideline-task-flow": "node scripts/guideline-task-flow.mjs",
     "test:guideline-context-paints": "node scripts/guideline-context-paints-smoke.mjs",
     "test:guideline-source-scale": "node scripts/guideline-source-scale-smoke.mjs",
-    "test:guideline-host": "npm --prefix ../services/guideline-intake run build && node scripts/guideline-host-smoke.mjs",
-    "test:guideline-host-integration": "npm --prefix ../services/guideline-intake run build && node scripts/guideline-host-integration.mjs",
+    "test:guideline-host": "node ../scripts/ensure-intake-build.mjs && node scripts/guideline-host-smoke.mjs",
+    "test:guideline-host-integration": "node ../scripts/ensure-intake-build.mjs && node scripts/guideline-host-integration.mjs",
     "test:figma-library": "node scripts/figma-library-smoke.mjs",
     "test:guideline-construction-portability": "node scripts/guideline-construction-portability.mjs",
     "proof:guideline-composition-panel": "node scripts/guideline-composition-panel-proof.mjs",
@@ -72,6 +72,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",
     "@playwright/test": "^1.63.0",
+    "@radix-ui/colors": "3.0.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.18",
@@ -91,7 +92,7 @@
     "npm": "10.x"
   },
   "overrides": {
-    "minimatch@>=7.0.0 <=11.0.0": "11.0.1",
+    "minimatch@>=7.0.0 <=11.0.0": "11.0.10",
     "zod": "4.6.6"
   }
 }

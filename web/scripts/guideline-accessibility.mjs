@@ -1,9 +1,10 @@
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { preview } from 'vite';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const runtime = `node${process.versions.node.split('.')[0]}`;
 const output = path.resolve('../release/guideline-accessibility');
@@ -39,7 +40,7 @@ try {
   );
   production = await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: true } });
   const url = production.resolvedUrls.local[0];
-  browser = await chromium.launch({ headless: true });
+  browser = await launchStudioChromium();
   receipt.browser = browser.version();
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1100 },

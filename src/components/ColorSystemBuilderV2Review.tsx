@@ -22,10 +22,10 @@ import type {
   ColorSystemReviewVisualizationMarkV2, // p6
   ColorSystemReviewWhyV2,
 } from '../lib/colorSystemReviewModelV2';
-import {
-  buildColorSystemVisualizationLegendV2,
-  type ColorSystemReviewChartOrderFactV2,
-  type ColorSystemReviewSurfacesFactV2,
+import { buildColorSystemVisualizationLegendV2 } from '../lib/colorSystemVisualizationLegendV2';
+import type {
+  ColorSystemReviewChartOrderFactV2,
+  ColorSystemReviewSurfacesFactV2,
 } from '../lib/colorSystemApplicationBlueprintV2';
 // p4-DE: the print triplet and out-of-home checks re-run client-side with the
 // same functions the review model used, so a typed spot flips the canonical

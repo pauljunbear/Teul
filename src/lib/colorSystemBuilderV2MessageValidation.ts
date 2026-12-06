@@ -1493,36 +1493,6 @@ export function validateColorSystemBuilderV2UIMessage(
   if (!record(value) || !requestId(value.requestId) || typeof value.type !== 'string') {
     return { valid: false, error: 'Invalid v2 color builder request.' };
   }
-  if (value.type === 'analyze-intelligent-color-system-v2') {
-    const automaticScope = value.sourceScopeMode === 'auto';
-    const manualScope = value.sourceScopeMode === 'manual';
-    const scopeIsValid = ['selection', 'current-page', 'whole-file'].includes(
-      value.usageScope as string
-    );
-    const authorizationIsValid =
-      (automaticScope && value.usageScope === 'selection' && value.confirmWholeFile === true) ||
-      (manualScope &&
-        ((value.usageScope === 'whole-file' && value.confirmWholeFile === true) ||
-          (value.usageScope !== 'whole-file' && value.confirmWholeFile === false)));
-    if (
-      only(value, [
-        'type',
-        'requestId',
-        'sourceScopeMode',
-        'usageScope',
-        'confirmWholeFile',
-        'dataVisualization',
-      ]) &&
-      (automaticScope || manualScope) &&
-      scopeIsValid &&
-      typeof value.confirmWholeFile === 'boolean' &&
-      authorizationIsValid &&
-      dataVisualizationRequest(value.dataVisualization)
-    ) {
-      return { valid: true, message: value as unknown as ColorSystemBuilderV2UIMessage };
-    }
-    return { valid: false, error: 'Invalid v2 analysis request.' };
-  }
   if (value.type === 'create-intelligent-color-system-v2') {
     if (
       requiredAndOptional(

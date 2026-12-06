@@ -6,17 +6,8 @@ import {
   FIGMA_DRAFT_VERSION,
   FIGMA_REVIEW_VERSION,
 } from './figmaReview';
-import {
-  createSourceProjectCompiler,
-  type SourceProjectInput,
-  type SourceProject,
-} from './sourceProject';
+import { createSourceProjectCompiler, type SourceProject } from './sourceProject';
 export const FIGMA_PROJECT_VERSION = 'teul.figma-project.v1' as const;
-export type FigmaProjectInput = SourceProjectInput<
-  FigmaCapturePacket,
-  typeof FIGMA_DRAFT_VERSION,
-  typeof FIGMA_REVIEW_VERSION
->;
 export type FigmaProject = SourceProject<
   FigmaCapturePacket,
   typeof FIGMA_DRAFT_VERSION,

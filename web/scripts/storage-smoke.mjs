@@ -1,7 +1,8 @@
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 // Native IndexedDB behavior is tested in real tabs, without an in-memory database substitute.
 // This import needs Vite's development server; production UI parity has separate browser checks.
@@ -11,10 +12,7 @@ const evidence = path.resolve(
     fileURLToPath(new URL('../../release/teul-storage-verification', import.meta.url))
 );
 await mkdir(evidence, { recursive: true });
-const browser = await chromium.launch({
-  headless: true,
-  ...(process.env.STUDIO_CHROME ? { executablePath: process.env.STUDIO_CHROME } : {}),
-});
+const browser = await launchStudioChromium();
 const checks = [];
 const errors = [];
 const timings = [];

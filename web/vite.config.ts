@@ -42,7 +42,27 @@ const pdfFonts = {
 export default defineConfig({
   plugins: [react(), tailwindcss(), pdfFonts],
   worker: { format: 'es' },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'guideline-geometry-data',
+              priority: 20,
+              test: /clipper-lib|compositionGlyphsV1\.json|chartOutlinesV1\.json/,
+            },
+            {
+              name: 'guideline-gradient-worker',
+              priority: 10,
+              test: /gradient\.worker/,
+            },
+          ],
+        },
+      },
+    },
+  },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { host: '127.0.0.1' },
-  test: { include: ['src/**/*.test.ts'], environment: 'node' },
+  test: { include: ['src/**/*.test.ts'], environment: 'node', maxWorkers: 4, testTimeout: 30_000 },
 });

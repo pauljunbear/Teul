@@ -480,33 +480,12 @@ export type ColorSystemApplicationColorRefV2 =
 export type ColorSystemProductGraphicsJobV2 =
   'product-graphic' | 'functional-iconography' | 'product-ui-surface';
 
-export interface ColorSystemProductGraphicsDerivationV2 {
-  id: string;
-  job: ColorSystemProductGraphicsJobV2;
-  order: number;
-  sourceRefs: readonly ColorSystemApprovedColorRefV2[];
-  transform:
-    | { kind: 'identity' }
-    | {
-        kind: 'alpha';
-        alpha: number;
-      };
-}
-
 export type ColorSystemDataVisualizationKindV2 = 'categorical' | 'sequential' | 'diverging';
 
 export interface ColorSystemDataVisualizationMarkV2 {
   order: number;
   label: string;
   ref: ColorSystemApprovedColorRefV2;
-}
-
-export interface ColorSystemDataVisualizationSelectionV2 {
-  id: string;
-  kind: ColorSystemDataVisualizationKindV2;
-  contextHash: string;
-  marks: readonly ColorSystemDataVisualizationMarkV2[];
-  evaluationHash: string;
 }
 
 export type ColorSystemTypographyUseCategoryV2 =

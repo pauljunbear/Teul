@@ -1,4 +1,4 @@
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { createServer, preview } from 'vite';
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { chooseGuidelineTask } from './guideline-task-navigation.mjs';
 import { holdGradientResults } from './hold-gradient-results.mjs';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 // Node prepares synthetic source files; every browser action uses the production UI.
 const fixtureServer = await createServer({
@@ -69,7 +70,7 @@ await saveReceipt();
 try {
   production = await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: true } });
   const url = production.resolvedUrls.local[0];
-  browser = await chromium.launch({ headless: true });
+  browser = await launchStudioChromium();
   receipt.browser = browser.version();
   const context = await browser.newContext({
     acceptDownloads: true,

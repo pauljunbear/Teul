@@ -162,3 +162,67 @@ describe('opt-in V2 derived numbers', () => {
     }
   );
 });
+
+describe('streaming SHA-256 block-boundary and nested canonicalization parity', () => {
+  it('matches Node crypto SHA-256 across exact block boundaries and multi-byte UTF-8 spans', () => {
+    const cases = [
+      '',
+      'a',
+      'abc',
+      'x'.repeat(53),
+      'x'.repeat(54),
+      'x'.repeat(55),
+      'x'.repeat(56),
+      'x'.repeat(62),
+      'x'.repeat(63),
+      'x'.repeat(64),
+      'x'.repeat(65),
+      'x'.repeat(128),
+      'x'.repeat(1000),
+      'café — résumé — 日本語 — 🎨🔥',
+      'a'.repeat(61) + '🎨' + 'b'.repeat(10),
+      'a'.repeat(62) + 'é' + 'c'.repeat(10),
+      'a'.repeat(63) + '日' + 'd'.repeat(10),
+      'quote"backslash\\newline\nctrl\u0007',
+    ];
+    for (const sample of cases) {
+      const expected = `sha256:${createHash('sha256')
+        .update(Buffer.from(JSON.stringify(sample), 'utf8'))
+        .digest('hex')}`;
+      expect(deterministicContentHash(sample)).toBe(expected);
+    }
+  });
+
+  it('produces identical canonicalJson and canonicalHashJson for complex nested objects', () => {
+    const payload = {
+      z: [1, -0, 0.123456789012345, true, false, null, undefined],
+      a: {
+        'k"2': 'v\n2',
+        k1: 'plain-ascii',
+        skip: undefined,
+      },
+      m: {},
+      e: [],
+    };
+    expect(canonicalJson(payload)).toBe(
+      JSON.stringify({
+        a: { 'k"2': 'v\n2', k1: 'plain-ascii' },
+        e: [],
+        m: {},
+        z: [1, 0, 0.123456789012345, true, false, null, null],
+      })
+    );
+    expect(canonicalHashJson(payload)).toBe(
+      JSON.stringify({
+        a: { 'k"2': 'v\n2', k1: 'plain-ascii' },
+        e: [],
+        m: {},
+        z: [1, 0, 0.123456789012, true, false, null, null],
+      })
+    );
+    const expected = `sha256:${createHash('sha256')
+      .update(Buffer.from(canonicalHashJson(payload), 'utf8'))
+      .digest('hex')}`;
+    expect(deterministicContentHash(payload)).toBe(expected);
+  });
+});

@@ -1,14 +1,15 @@
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const url = process.env.STUDIO_URL || 'http://127.0.0.1:52021';
 const evidence = path.resolve(
   process.env.STUDIO_EVIDENCE || '../docs/evidence/contextual-scale-choices'
 );
 await mkdir(evidence, { recursive: true });
-const browser = await chromium.launch({ headless: true });
+const browser = await launchStudioChromium();
 const errors = [],
   checks = [];
 try {

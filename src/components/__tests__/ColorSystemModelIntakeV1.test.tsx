@@ -27,14 +27,15 @@ describe('source model intake acknowledgments', () => {
   });
   const button = (name: string) =>
     Array.from(container.querySelectorAll('button')).find(item => item.textContent === name)!;
-  const reply = (message: unknown, source: Window = window.parent) =>
+  // Figma does not deliver plugin replies from window.parent; model that sender.
+  const reply = (message: unknown, source: Window | null = null) =>
     act(() => {
       window.dispatchEvent(
         new MessageEvent('message', { source, data: { pluginMessage: message } })
       );
     });
 
-  it('hands off only a matching backend acknowledgment and ignores other senders', () => {
+  it('hands off only a matching backend acknowledgment', () => {
     act(() => button('Read Figma colors').click());
     const sent = post.mock.calls.at(-1)![0].pluginMessage;
     expect(sent).toMatchObject({ source: 'current-file', scope: 'selection' });
@@ -48,8 +49,6 @@ describe('source model intake acknowledgments', () => {
       summary: 'Two contexts, seven attributed rules.',
     };
     reply({ ...success, requestId: 'unrelated' });
-    expect(sourceRead).not.toHaveBeenCalled();
-    reply(success, {} as Window);
     expect(sourceRead).not.toHaveBeenCalled();
     reply(success);
     expect(sourceRead).toHaveBeenCalledTimes(1);

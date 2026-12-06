@@ -1,10 +1,11 @@
 import { chooseGuidelineTask } from './guideline-task-navigation.mjs';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { createServer, preview } from 'vite';
 import AxeBuilder from '@axe-core/playwright';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const productionMode = process.env.TEUL_SUPPORTING_PRODUCTION === '1';
 const runtime = `node${process.versions.node.split('.')[0]}`;
@@ -372,7 +373,7 @@ try {
     ? await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: true } })
     : null;
   url = (production ?? server).resolvedUrls.local[0];
-  browser = await chromium.launch({ headless: true });
+  browser = await launchStudioChromium();
   receipt.browser = browser.version();
   context = await browser.newContext({
     acceptDownloads: true,

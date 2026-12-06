@@ -63,12 +63,27 @@ function mentionsRetiredStem(value: string): boolean {
 }
 
 describe('generic channel bundle boundaries', () => {
-  it('switches the V2 builder runtime by channel', () => {
+  it('switches the V2 builder runtime and message validation by channel', () => {
     expect(aliasTarget('candidate', BUILDER_RELEASE_ALIAS)).toBe(
       'src/backend/colorSystemBuilderCandidateRuntime.ts'
     );
     expect(aliasTarget('disabled', BUILDER_RELEASE_ALIAS)).toBe(
       'src/backend/colorSystemBuilderDisabledRuntime.ts'
+    );
+    expect(aliasTarget('candidate', './colorSystemBuilderV2MessageValidation$')).toBe(
+      'src/lib/colorSystemBuilderV2MessageValidation.ts'
+    );
+    expect(aliasTarget('disabled', './colorSystemBuilderV2MessageValidation$')).toBe(
+      'src/lib/colorSystemBuilderV2MessageValidationDisabled.ts'
+    );
+    const disabledBoundary = createConfig.GENERIC_CHANNEL_MODULE_BOUNDARIES.disabled;
+    expect(disabledBoundary.forbidden).toEqual(
+      expect.arrayContaining([
+        'src/lib/colorSystemBuilderV2MessageValidation.ts',
+        'src/lib/colorSystemBuilderV2Integrity.ts',
+        'src/lib/colorSystemSurfaceAdvisoriesV3.ts',
+        'src/lib/colorSystemBrandConstraintsV1.ts',
+      ])
     );
   });
 

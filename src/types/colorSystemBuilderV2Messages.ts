@@ -25,15 +25,6 @@ export interface ColorSystemBuilderV2DataVisualizationRequest {
   midpointMeaning: string;
 }
 
-export interface AnalyzeIntelligentColorSystemV2Message {
-  type: 'analyze-intelligent-color-system-v2';
-  requestId: string;
-  sourceScopeMode: 'auto' | 'manual';
-  usageScope: ColorSystemBuilderV2UsageScope;
-  confirmWholeFile: boolean;
-  dataVisualization: ColorSystemBuilderV2DataVisualizationRequest;
-}
-
 /**
  * p4-DE: bounds for an owner-supplied spot color. The name is the reference
  * exactly as the owner typed it; Teul validates its shape and never its content.
@@ -115,7 +106,6 @@ export interface ConfirmGenericColorSystemPlanV2Message {
 }
 
 export type ColorSystemBuilderV2UIMessage =
-  | AnalyzeIntelligentColorSystemV2Message
   | CreateIntelligentColorSystemV2Message
   | AnalyzeGenericColorSystemV2Message
   | CancelGenericColorSystemV2Message

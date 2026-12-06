@@ -56,24 +56,6 @@ export interface ColorSystemAuthoringCatalogDiscoveryRequestV1 {
   /** Required for Radix; every retained authored mode has an explicit published scheme. */
   readonly radix?: ColorSystemCatalogProposalRequestV1['radix'];
 }
-export interface ColorSystemAuthoringCatalogSelectionRequestV1 extends ColorSystemAuthoringCatalogDiscoveryRequestV1 {
-  readonly discoveryHash: string;
-  readonly candidateId: string;
-  readonly candidateHash: string;
-  readonly mappings: readonly {
-    readonly kind: Kind;
-    readonly fromId: string;
-    readonly toId: string;
-  }[];
-}
-export interface ColorSystemAuthoringRoleBindingEditV1 {
-  readonly recipeHash: string;
-  readonly fragmentId: string;
-  readonly ruleId: string;
-  readonly contextIds: readonly string[];
-  readonly modeIds: readonly string[];
-  readonly members: readonly ColorSystemSelectorV1[];
-}
 export interface ColorSystemAuthoringCatalogChoiceV1 {
   readonly candidate: ColorSystemCatalogCandidateV1;
   readonly binding: Binding;

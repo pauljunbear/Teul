@@ -1,8 +1,9 @@
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createServer } from 'vite';
 import { spawn, execFileSync } from 'node:child_process';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 // Run the actual pre-history client against V2 storage to prove rollback cannot overwrite it.
 const legacyStoreSource = execFileSync(
   'git',
@@ -35,10 +36,7 @@ const url = server.resolvedUrls.local[0],
 await mkdir(output, { recursive: true });
 const checks = [],
   errors = [];
-const browser = await chromium.launch({
-  headless: true,
-  ...(process.env.STUDIO_CHROME ? { executablePath: process.env.STUDIO_CHROME } : {}),
-});
+const browser = await launchStudioChromium();
 const context = await browser.newContext({
   acceptDownloads: true,
   viewport: { width: 1440, height: 1100 },

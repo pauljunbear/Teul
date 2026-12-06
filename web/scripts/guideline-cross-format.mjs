@@ -6,6 +6,7 @@ import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 import { FigmaReadClient } from '../../services/guideline-intake/dist/figmaRead.js';
 import { captureWebsite } from '../../services/guideline-intake/dist/websiteCapture.js';
+import { launchStudioChromiumServer } from './playwrightLaunch.mjs';
 
 // Actual parsers and renderer with authored local inputs; no OAuth, public-site or human qualification.
 const root = path.resolve('fixtures/guidelines');
@@ -205,7 +206,7 @@ try {
       }),
       launch: async signal => {
         signal.throwIfAborted();
-        const instance = await chromium.launchServer({
+        const instance = await launchStudioChromiumServer({
           headless: true,
           host: '127.0.0.1',
           args: [

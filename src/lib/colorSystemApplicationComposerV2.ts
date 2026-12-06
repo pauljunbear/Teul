@@ -648,18 +648,6 @@ export function colorSystemBrandFamilyIdV2(
   return readFamilies(brief, candidate).brand?.familyId ?? null;
 }
 
-/** p3-B: how one family relates to the brand, as the composer reads it; null for an unknown family. */
-export function colorSystemFamilyDerivationV2(
-  brief: ColorSystemBuilderBriefV2,
-  candidate: ColorSystemStrategyCandidateV2,
-  familyId: string
-): ColorSystemFamilyDerivationV2 | null {
-  return (
-    readFamilies(brief, candidate).profiles.find(profile => profile.familyId === familyId)
-      ?.derivation ?? null
-  );
-}
-
 function approvedOptions(candidate: ColorSystemStrategyCandidateV2): ApprovedOption[] {
   const families = new Map(candidate.families.map(family => [family.stableFamilyId, family]));
   return candidate.jobEligibility
@@ -4624,17 +4612,4 @@ export function composeColorSystemApplicationBlueprintV2(
       compositionHash: compositionHash(brief, candidate, options, null, blockers),
     };
   }
-}
-
-export function colorSystemApplicationComposerInputIdentityV2(
-  brief: ColorSystemBuilderBriefV2,
-  candidate: ColorSystemStrategyCandidateV2,
-  options: ColorSystemApplicationComposerOptionsV2 = {}
-): string {
-  return deterministicContentHash({
-    composerVersion: COLOR_SYSTEM_APPLICATION_COMPOSER_V2_VERSION,
-    briefHash: brief.briefHash,
-    candidateHash: candidate.candidateHash,
-    options: canonicalJson(options),
-  });
 }

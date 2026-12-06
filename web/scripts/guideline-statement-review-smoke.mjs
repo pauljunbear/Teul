@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
 import path from 'node:path';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { createServer, preview } from 'vite';
 import { guidelineProjectView } from './guideline-project-view.mjs';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const runtime = `node${process.versions.node.split('.')[0]}`;
 const output = path.resolve('../release/guideline-statement-review');
@@ -105,7 +106,7 @@ try {
   );
   server = await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: true } });
   const url = server.resolvedUrls.local[0];
-  browser = await chromium.launch({ headless: true });
+  browser = await launchStudioChromium();
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1100 },
     acceptDownloads: true,

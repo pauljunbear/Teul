@@ -38,14 +38,70 @@ import type {
   UIToPluginMessage,
   WorkspaceStorageResultMessage,
 } from './types/messages';
+import type { ColorSystemAuthoringResultV1 } from './types/colorSystemAuthoringMessagesV1';
+import type { ColorSystemModelResultV1 } from './types/colorSystemModelMessagesV1';
 import type {
-  ColorSystemBuilderV2AnalysisResultMessage,
   ColorSystemBuilderV2CreateResultMessage,
   ColorSystemGenericV2ConfirmationResultMessage,
 } from './types/colorSystemBuilderV2Messages';
 
 const GRID_STORAGE_KEY = 'teul-saved-grids';
 const WORKSPACE_STORAGE_KEY = 'teul-workspace-v1';
+const STRICT_BRIDGE_REQUEST_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+
+type V1BridgeFailureResult = Extract<
+  ColorSystemAuthoringResultV1 | ColorSystemModelResultV1,
+  { success: false }
+>;
+
+const INVALID_V1_BRIDGE_REPLIES: Partial<
+  Record<UIToPluginMessage['type'], { type: V1BridgeFailureResult['type']; error: string }>
+> = {
+  'color-system-authoring-v1': {
+    type: 'color-system-authoring-result-v1',
+    error: 'Invalid color-system authoring request.',
+  },
+  'cancel-color-system-authoring-v1': {
+    type: 'color-system-authoring-result-v1',
+    error: 'Invalid color-system authoring request.',
+  },
+  'read-color-system-model-v1': {
+    type: 'color-system-model-result-v1',
+    error: 'Invalid color-system model request.',
+  },
+  'cancel-color-system-model-v1': {
+    type: 'color-system-model-result-v1',
+    error: 'Invalid color-system model request.',
+  },
+};
+
+function readOwnDataString(message: unknown, key: string): string | null {
+  try {
+    if (typeof message !== 'object' || message === null || Array.isArray(message)) return null;
+    const field = Object.getOwnPropertyDescriptor(message, key);
+    return field?.enumerable && 'value' in field && typeof field.value === 'string'
+      ? field.value
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function readStrictOwnRequestId(message: unknown): string | null {
+  const value = readOwnDataString(message, 'requestId');
+  return value && STRICT_BRIDGE_REQUEST_ID.test(value) ? value : null;
+}
+
+function postV1BridgeError(
+  type: V1BridgeFailureResult['type'],
+  requestId: string,
+  code: string,
+  error: string
+): void {
+  const response: V1BridgeFailureResult = { type, requestId, success: false, code, error };
+  figma.ui.postMessage(response);
+}
+
 const GENERIC_BUILDER_QUALIFICATION_MESSAGE =
   'The intelligent color builder is not enabled in this release bundle. Use an explicit candidate build for controlled qualification.';
 
@@ -174,23 +230,33 @@ figma.ui.onmessage = async (msg: unknown) => {
   const validation = validateUIToPluginMessage(msg);
   if (!validation.valid) {
     console.error('Rejected invalid UI message:', validation.error);
-    if (readPluginMessageType(msg) === null) {
+    const messageType = readPluginMessageType(msg);
+    if (messageType === null) {
       figma.notify('Invalid plugin message');
       return;
     }
+    const invalidV1Reply = Object.prototype.hasOwnProperty.call(
+      INVALID_V1_BRIDGE_REPLIES,
+      messageType
+    )
+      ? INVALID_V1_BRIDGE_REPLIES[messageType as UIToPluginMessage['type']]
+      : undefined;
+    if (invalidV1Reply) {
+      const requestId = readStrictOwnRequestId(msg);
+      if (requestId) {
+        postV1BridgeError(invalidV1Reply.type, requestId, 'INVALID_REQUEST', invalidV1Reply.error);
+      }
+      figma.notify('Invalid plugin message');
+      return;
+    }
+    const invalidRequestId = readStrictOwnRequestId(msg);
     if (
-      typeof msg === 'object' &&
-      msg !== null &&
-      'type' in msg &&
-      (msg.type === 'analyze-generic-color-system-v2' ||
-        msg.type === 'confirm-generic-color-system-plan-v2' ||
-        msg.type === 'cancel-generic-color-system-v2') &&
-      'requestId' in msg &&
-      typeof msg.requestId === 'string' &&
-      msg.requestId.trim().length > 0 &&
-      msg.requestId.length <= 128
+      invalidRequestId &&
+      (messageType === 'analyze-generic-color-system-v2' ||
+        messageType === 'confirm-generic-color-system-plan-v2' ||
+        messageType === 'cancel-generic-color-system-v2')
     ) {
-      if (msg.type === 'analyze-generic-color-system-v2') {
+      if (messageType === 'analyze-generic-color-system-v2') {
         const gap = {
           id: 'generic-invalid-request',
           kind: 'host-error' as const,
@@ -201,7 +267,7 @@ figma.ui.onmessage = async (msg: unknown) => {
         };
         figma.ui.postMessage({
           type: 'generic-color-system-v2-plan-result',
-          requestId: msg.requestId,
+          requestId: invalidRequestId,
           analysisId: null,
           snapshotHash: null,
           state: {
@@ -212,10 +278,11 @@ figma.ui.onmessage = async (msg: unknown) => {
           proposal: null,
           gaps: [gap],
         });
-      } else if (msg.type === 'confirm-generic-color-system-plan-v2') {
+      } else if (messageType === 'confirm-generic-color-system-plan-v2') {
+        const rawAnalysisId = readOwnDataString(msg, 'analysisId');
         const analysisId =
-          'analysisId' in msg && typeof msg.analysisId === 'string'
-            ? msg.analysisId
+          rawAnalysisId && STRICT_BRIDGE_REQUEST_ID.test(rawAnalysisId)
+            ? rawAnalysisId
             : 'invalid-analysis';
         const gap = {
           id: 'generic-invalid-confirmation',
@@ -227,7 +294,7 @@ figma.ui.onmessage = async (msg: unknown) => {
         };
         figma.ui.postMessage({
           type: 'generic-color-system-v2-confirmation-result',
-          requestId: msg.requestId,
+          requestId: invalidRequestId,
           success: false,
           analysisId,
           snapshotHash: null,
@@ -243,48 +310,21 @@ figma.ui.onmessage = async (msg: unknown) => {
       figma.notify('Invalid plugin message');
       return;
     }
-    if (
-      typeof msg === 'object' &&
-      msg !== null &&
-      'type' in msg &&
-      (msg.type === 'analyze-intelligent-color-system-v2' ||
-        msg.type === 'create-intelligent-color-system-v2') &&
-      'requestId' in msg &&
-      typeof msg.requestId === 'string' &&
-      msg.requestId.trim().length > 0 &&
-      msg.requestId.length <= 128
-    ) {
-      if (msg.type === 'analyze-intelligent-color-system-v2') {
-        const result: ColorSystemBuilderV2AnalysisResultMessage = {
-          type: 'intelligent-color-system-v2-analysis-result',
-          requestId: msg.requestId,
-          success: false,
-          blockers: [
-            {
-              code: 'INVALID_REQUEST',
-              message: 'The intelligent color-system analysis request was invalid.',
-              recovery: 'Return to the System tab and start the analysis again.',
-            },
-          ],
-          error: 'Invalid intelligent color-system analysis request.',
-        };
-        figma.ui.postMessage(result);
-      } else {
-        const result: ColorSystemBuilderV2CreateResultMessage = {
-          type: 'intelligent-color-system-v2-create-result',
-          requestId: msg.requestId,
-          success: false,
-          failureStage: 'preflight',
-          cleanup: {
-            attempted: false,
-            complete: true,
-            removedResourceCount: 0,
-            errors: [],
-          },
-          error: 'Invalid intelligent color-system Create request.',
-        };
-        figma.ui.postMessage(result);
-      }
+    if (invalidRequestId && messageType === 'create-intelligent-color-system-v2') {
+      const result: ColorSystemBuilderV2CreateResultMessage = {
+        type: 'intelligent-color-system-v2-create-result',
+        requestId: invalidRequestId,
+        success: false,
+        failureStage: 'preflight',
+        cleanup: {
+          attempted: false,
+          complete: true,
+          removedResourceCount: 0,
+          errors: [],
+        },
+        error: 'Invalid intelligent color-system Create request.',
+      };
+      figma.ui.postMessage(result);
       figma.notify('Invalid plugin message');
       return;
     }
@@ -423,13 +463,12 @@ figma.ui.onmessage = async (msg: unknown) => {
     message.type === 'cancel-color-system-authoring-v1'
   ) {
     if (!COLOR_SYSTEM_GENERIC_BUILDER_V2_ENABLED) {
-      figma.ui.postMessage({
-        type: 'color-system-authoring-result-v1',
-        requestId: message.requestId,
-        success: false,
-        code: 'CANDIDATE_ONLY',
-        error: GENERIC_BUILDER_QUALIFICATION_MESSAGE,
-      });
+      postV1BridgeError(
+        'color-system-authoring-result-v1',
+        message.requestId,
+        'CANDIDATE_ONLY',
+        GENERIC_BUILDER_QUALIFICATION_MESSAGE
+      );
       return;
     }
     await handleColorSystemAuthoringV1(message);
@@ -441,13 +480,12 @@ figma.ui.onmessage = async (msg: unknown) => {
     message.type === 'cancel-color-system-model-v1'
   ) {
     if (!COLOR_SYSTEM_GENERIC_BUILDER_V2_ENABLED) {
-      figma.ui.postMessage({
-        type: 'color-system-model-result-v1',
-        requestId: message.requestId,
-        success: false,
-        code: 'CANDIDATE_ONLY',
-        error: GENERIC_BUILDER_QUALIFICATION_MESSAGE,
-      });
+      postV1BridgeError(
+        'color-system-model-result-v1',
+        message.requestId,
+        'CANDIDATE_ONLY',
+        GENERIC_BUILDER_QUALIFICATION_MESSAGE
+      );
       return;
     }
     await handleColorSystemModelV1(message);

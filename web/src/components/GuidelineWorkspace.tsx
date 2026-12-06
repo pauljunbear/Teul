@@ -42,13 +42,12 @@ import { openOwnedRecovery } from '../lib/guideline/recovery';
 import { assistanceFromRecovery } from '../lib/guideline/assistanceRecovery';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownToLine, ArrowLeft, ArrowRight, FileUp } from 'lucide-react';
-import workerSrc from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
-import { openGuidelinePdf, type GuidelinePdf } from '../lib/guideline/pdf';
-import { CAPTURE_LIMITS, type EvidenceLocator } from '../lib/guideline/evidence';
+import type { GuidelinePdf } from '../lib/guideline/pdf';
+import { loadPdfEngine, openGuidelinePdfFile } from '../lib/guideline/loadPdfEngine';
+import type { EvidenceLocator } from '../lib/guideline/evidence';
 import { CAPTURE_V2_VERSION, type GuidelineCaptureAny } from '../lib/guideline/evidenceV2';
-import { capturePdfPagesV2 } from '../lib/guideline/pdfV2';
 import { parseGuidelinePages } from '../lib/guideline/pdfPages';
 import { GuidelinePdfRefresh } from './GuidelinePdfRefresh';
 import {
@@ -339,12 +338,7 @@ function GuidelineWorkspaceContent() {
     setError('');
     setStatus('Opening PDF…');
     try {
-      if (file.size > CAPTURE_LIMITS.pdfBytes) throw new Error('Choose a PDF smaller than 50 MiB.');
-      const opened = await openGuidelinePdf(new Uint8Array(await file.arrayBuffer()), file.name, {
-        workerSrc,
-        standardFontDataUrl: `${import.meta.env.BASE_URL}pdf-fonts/`,
-        signal: controller.signal,
-      });
+      const opened = await openGuidelinePdfFile(file, controller.signal);
       if (controller.signal.aborted || job.current?.controller !== controller) {
         await opened.close();
         return;
@@ -380,6 +374,7 @@ function GuidelineWorkspaceContent() {
     setError('');
     setStatus('Reading selected pages…');
     try {
+      const { capturePdfPagesV2 } = await loadPdfEngine();
       const result = await capturePdfPagesV2(pdf, parseGuidelinePages(pages, pdf.pageCount), {
         signal: controller.signal,
         onProgress: (done, total) => {

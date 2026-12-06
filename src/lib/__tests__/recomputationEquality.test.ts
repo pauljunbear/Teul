@@ -15,15 +15,29 @@ describe('create requests recomputed in a different JavaScript engine', () => {
     const tertiary = chromiumCreate.scales.scales.light.tertiary;
     const regenerated = generateColorScale(tertiary.steps[8].hex, 'light');
     expect(tertiary.validation.contrast[2].ratio).toBe(16.6164899971249);
-    expect(regenerated.validation.contrast[2].ratio).not.toBe(16.6164899971249);
     expect(
       Math.abs(tertiary.validation.contrast[2].ratio - regenerated.validation.contrast[2].ratio)
     ).toBeLessThan(1e-12);
-    // The former rule: JSON equality of the whole record.
-    expect(JSON.stringify(tertiary.validation)).not.toBe(JSON.stringify(regenerated.validation));
 
     expect(isExactTeulGeneratedScale(tertiary)).toBe(true);
     expect(validateUIToPluginMessage(chromiumCreate).valid).toBe(true);
+  });
+
+  it('accepts a last-digit difference whichever engine runs the test', () => {
+    const message = clone();
+    const contrast = message.scales.scales.light.tertiary.validation.contrast[2];
+    const regenerated = generateColorScale(
+      message.scales.scales.light.tertiary.steps[8].hex,
+      'light'
+    );
+    contrast.ratio = regenerated.validation.contrast[2].ratio * (1 + Number.EPSILON);
+    expect(contrast.ratio).not.toBe(regenerated.validation.contrast[2].ratio);
+    expect(JSON.stringify(message.scales.scales.light.tertiary.validation)).not.toBe(
+      JSON.stringify(regenerated.validation)
+    );
+
+    expect(isExactTeulGeneratedScale(message.scales.scales.light.tertiary)).toBe(true);
+    expect(validateUIToPluginMessage(message).valid).toBe(true);
   });
 
   it('still refuses a ratio that genuinely differs', () => {

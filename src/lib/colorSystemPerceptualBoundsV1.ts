@@ -17,17 +17,6 @@ export function canonicalizeColorSystemOklchV1(
   return { l: lightness, c: chroma, h: canonicalNumber(value.h) };
 }
 
-/** Native territories contain non-wrapping hue intervals, including 0–360. */
-export function colorSystemTerritoryContainsHexV1(
-  territory: ColorSystemBrandTerritoryV2,
-  hex: string
-): boolean {
-  return colorSystemTerritoryContainsOklchV1(
-    territory,
-    canonicalizeColorSystemOklchV1(hexToOklch(hex))
-  );
-}
-
 /** The caller canonicalizes once when testing one color against multiple territories. */
 export function colorSystemTerritoryContainsOklchV1(
   territory: Pick<ColorSystemBrandTerritoryV2, 'perceptualBounds'>,

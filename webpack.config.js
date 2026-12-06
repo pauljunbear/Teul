@@ -21,6 +21,7 @@ const GENERIC_CHANNEL_MODULE_BOUNDARIES = {
     required: [
       'src/backend/colorSystemBuilderDisabledRuntime.ts',
       'src/components/ColorSystemReleaseDisabledTab.tsx',
+      'src/lib/colorSystemBuilderV2MessageValidationDisabled.ts',
     ],
     forbidden: [
       'src/backend/colorSystemBuilderCandidateRuntime.ts',
@@ -32,6 +33,10 @@ const GENERIC_CHANNEL_MODULE_BOUNDARIES = {
       'src/backend/colorSystemFigmaHostV2.ts',
       'src/backend/colorSystemResourceRendererV2.ts',
       'src/components/ColorSystemReleaseTab.tsx',
+      'src/lib/colorSystemBuilderV2MessageValidation.ts',
+      'src/lib/colorSystemBuilderV2Integrity.ts',
+      'src/lib/colorSystemSurfaceAdvisoriesV3.ts',
+      'src/lib/colorSystemBrandConstraintsV1.ts',
     ],
   },
   candidate: {
@@ -45,10 +50,12 @@ const GENERIC_CHANNEL_MODULE_BOUNDARIES = {
       'src/backend/colorSystemFigmaHostV2.ts',
       'src/backend/colorSystemResourceRendererV2.ts',
       'src/components/ColorSystemReleaseTab.tsx',
+      'src/lib/colorSystemBuilderV2MessageValidation.ts',
     ],
     forbidden: [
       'src/backend/colorSystemBuilderDisabledRuntime.ts',
       'src/components/ColorSystemReleaseDisabledTab.tsx',
+      'src/lib/colorSystemBuilderV2MessageValidationDisabled.ts',
     ],
   },
 };
@@ -230,6 +237,12 @@ module.exports = (env, argv) => ({
           ? 'src/components/ColorSystemReleaseTab.tsx'
           : 'src/components/ColorSystemReleaseDisabledTab.tsx'
       ),
+      './colorSystemBuilderV2MessageValidation$': path.resolve(
+        __dirname,
+        genericColorBuilderChannel(env) === 'candidate'
+          ? 'src/lib/colorSystemBuilderV2MessageValidation.ts'
+          : 'src/lib/colorSystemBuilderV2MessageValidationDisabled.ts'
+      ),
       ...(argv.mode === 'production'
         ? {
             react$: 'preact/compat',
@@ -247,6 +260,7 @@ module.exports = (env, argv) => ({
       genericColorBuilderChannel(env) === 'candidate' ? 'figma-candidate/dist' : 'dist'
     ),
     clean: true,
+    asyncChunks: false,
   },
 
   // Figma requires the complete UI runtime inside one HTML file. Keep a
@@ -263,10 +277,19 @@ module.exports = (env, argv) => ({
       new TerserPlugin({
         extractComments: false,
         terserOptions: {
+          ecma: 2020,
+          toplevel: true,
           compress: {
+            ecma: 2020,
             passes: 5,
+            toplevel: true,
+            unsafe_arrows: true,
+          },
+          mangle: {
+            toplevel: true,
           },
           format: {
+            ecma: 2020,
             comments: false,
           },
         },

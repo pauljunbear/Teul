@@ -43,7 +43,6 @@ export function ColorSystemModelIntakeV1({
   }, []);
   React.useLayoutEffect(() => {
     const receive = (event: MessageEvent) => {
-      if (event.source !== parent) return;
       const message: unknown = event.data?.pluginMessage;
       if (!isColorSystemModelResultV1(message) || message.requestId !== request.current) return;
       consumeRequestId(message.requestId);

@@ -1,8 +1,9 @@
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { preview } from 'vite';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 const output = path.resolve('../release/guideline-brief');
 const receipt = { status: 'running', node: process.version, checks: [], errors: [] };
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -22,7 +23,7 @@ try {
   );
   server = await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: true } });
   const url = server.resolvedUrls.local[0];
-  browser = await chromium.launch({ headless: true });
+  browser = await launchStudioChromium();
   receipt.browser = browser.version();
   const context = await browser.newContext({
     acceptDownloads: true,

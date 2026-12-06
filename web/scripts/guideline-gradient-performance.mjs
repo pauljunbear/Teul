@@ -1,6 +1,6 @@
 import { chooseGuidelineTask } from './guideline-task-navigation.mjs';
 /** Production Studio click-to-displayed-result workload; Worker wrapping observes only. */
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { createServer, preview } from 'vite';
 import { createHash } from 'node:crypto';
 import { cpus } from 'node:os';
@@ -8,6 +8,7 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { gradientFidelityFixtures } from '../../scripts/experiments/gradient-fidelity/fixtures.mjs';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const web = fileURLToPath(new URL('../', import.meta.url));
 const repo = path.resolve(web, '..');
@@ -144,7 +145,7 @@ try {
     preview: { host: '127.0.0.1', port: 0, strictPort: true },
   });
   const url = production.resolvedUrls.local[0];
-  browser = await chromium.launch({ headless: true });
+  browser = await launchStudioChromium();
   receipt.browser = browser.version();
   const context = await browser.newContext({ viewport: { width: 1440, height: 1100 } });
   await context.addInitScript(() => {

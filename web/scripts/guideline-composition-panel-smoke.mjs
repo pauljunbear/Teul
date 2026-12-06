@@ -1,10 +1,11 @@
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { createServer, preview } from 'vite';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { chooseGuidelineTask } from './guideline-task-navigation.mjs';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const output = path.resolve('../release/composition-application-2026-09-28');
 const receipt = { status: 'running', node: process.version, checks: [], errors: [] };
@@ -31,7 +32,7 @@ try {
   modules = null;
   production = await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: true } });
   const url = production.resolvedUrls.local[0];
-  browser = await chromium.launch({ headless: true });
+  browser = await launchStudioChromium();
   receipt.browser = browser.version();
   const newContext = async () => {
     const context = await browser.newContext({

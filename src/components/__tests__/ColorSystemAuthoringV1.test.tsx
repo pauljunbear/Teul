@@ -47,7 +47,7 @@ describe('integrated authoring source evidence', () => {
   let write = vi.fn<() => Promise<void>>();
   const reply = (message: unknown) =>
     window.dispatchEvent(
-      new MessageEvent('message', { source: parent, data: { pluginMessage: message } })
+      new MessageEvent('message', { source: null, data: { pluginMessage: message } })
     );
   const button = (name: string) =>
     Array.from(container.querySelectorAll('button')).find(item => item.textContent === name)!;

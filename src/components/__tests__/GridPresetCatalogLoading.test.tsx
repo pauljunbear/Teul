@@ -33,7 +33,8 @@ describe('grid catalog loading UI', () => {
       post.mock.calls
         .map(call => call[0].pluginMessage as GetGridPresetCatalogMessage)
         .filter(message => message.type === 'get-grid-preset-catalog');
-    const deliver = (message: unknown, source: Window | null = window.parent) => {
+    // Figma does not deliver plugin replies from window.parent; model that sender.
+    const deliver = (message: unknown, source: Window | null = null) => {
       window.dispatchEvent(
         new MessageEvent('message', { source, data: { pluginMessage: message } })
       );
@@ -62,8 +63,6 @@ describe('grid catalog loading UI', () => {
         'Loading grid presets'
       );
       const valid = getGridPresetCatalog(requests()[2]);
-      await act(async () => deliver(valid, null));
-      expect(container.querySelector('[data-preset-id]')).toBeNull();
       await act(async () => deliver(valid));
       expect(container.querySelectorAll('[data-preset-id]')).toHaveLength(65);
       expect(container.querySelector('[role="alert"]')).toBeNull();

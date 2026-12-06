@@ -1009,8 +1009,3 @@ export function getPresetsByCategory(category: GridCategory | 'all'): GridPreset
   }
   return PRESETS_BY_CATEGORY[category] || [];
 }
-
-/** Get preset count by category */
-export function getPresetCountByCategory(category: GridCategory | 'all'): number {
-  return getPresetsByCategory(category).length;
-}

@@ -354,5 +354,5 @@ describe('native source refresh and bounded retained metadata', () => {
     } catch (error) {
       throw new Error(`Native capacity failure during ${phase}`, { cause: error });
     }
-  }, 20000);
+  });
 });

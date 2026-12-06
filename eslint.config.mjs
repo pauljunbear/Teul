@@ -84,6 +84,15 @@ export default [
       'prefer-const': 'error',
       'no-var': 'error',
       'no-undef': 'off', // TypeScript handles this
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "MemberExpression[property.name='source'][object.type='Identifier'][object.name=/^(event|evt|e)$/]",
+          message:
+            'Figma does not deliver plugin replies from window.parent, so checking event.source drops every reply (Grids never loaded from Sep 24 to Dec 6). Match the requestId and validate the payload instead.',
+        },
+      ],
     },
   },
   {

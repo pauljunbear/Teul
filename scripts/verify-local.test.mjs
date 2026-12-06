@@ -95,6 +95,7 @@ test('normal and enabled builds have separate receipts and owned servers; inheri
     STUDIO_URL: 'https://wrong.test',
     STUDIO_DEV_URL: 'https://wrong-dev.test',
     GUIDELINE_GRADIENT_REPETITIONS: '1',
+    TEUL_SKIP_INTAKE_BUILD: '1',
   };
   const steps = [
     { scope: 'studio', script: 'build' },
@@ -139,6 +140,8 @@ test('normal and enabled builds have separate receipts and owned servers; inheri
             options.env.VITE_GUIDELINE_IMPORT
           );
         }
+        if (calls.length <= 3) assert.equal(options.env.TEUL_SKIP_INTAKE_BUILD, undefined);
+        else assert.equal(options.env.TEUL_SKIP_INTAKE_BUILD, '1');
         if (script === 'test:guideline-gradient-performance') {
           assert.equal(options.env.STUDIO_URL, undefined);
           assert.equal(options.env.GUIDELINE_GRADIENT_REPETITIONS, '30');
@@ -158,6 +161,7 @@ test('normal and enabled builds have separate receipts and owned servers; inheri
     assert.equal(result.receipt.steps[4].candidateBuildId, 'guidelines-2');
     assert.equal(env.GUIDELINE_GRADIENT_REPETITIONS, '1');
     assert.equal(env.STUDIO_URL, 'https://wrong.test');
+    assert.equal(env.TEUL_SKIP_INTAKE_BUILD, '1');
   } finally {
     rmSync(rootDir, { recursive: true, force: true });
   }

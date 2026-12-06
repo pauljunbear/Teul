@@ -1,10 +1,11 @@
 import { chooseGuidelineTask } from './guideline-task-navigation.mjs';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { createServer, preview } from 'vite';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { assertGradientReplay } from './assert-gradient-replay.mjs';
 import { holdGradientResults } from './hold-gradient-results.mjs';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const server = await createServer({
   mode: 'guideline-proof',
@@ -15,7 +16,7 @@ const url = production.resolvedUrls.local[0],
   runtime = `node${process.versions.node.split('.')[0]}`;
 const output = path.resolve('../release/guideline-gradient-catalog');
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ headless: true });
+const browser = await launchStudioChromium();
 const context = await browser.newContext({
   acceptDownloads: true,
   viewport: { width: 1440, height: 1100 },
@@ -101,7 +102,7 @@ try {
   expect(exported.design.stops[0].sourceColorId).not.toBeNull();
   expect(exported.design.stops[1].sourceColorId).toBeNull();
   const saved = await download(page, 'Download project');
-  expect(JSON.parse(saved).schemaVersion).toBe('teul.guideline-workspace.v7');
+  expect(JSON.parse(saved).schemaVersion).toBe('teul.guideline-workspace.v9');
   await page.reload();
   await page.getByRole('tab', { name: 'Guidelines', exact: true }).click();
   await expect(page.getByLabel('Open guideline project', { exact: true })).toBeVisible();
@@ -123,24 +124,36 @@ try {
     expect(nodeExport[format.toLowerCase()]).toBe(artifacts[format]);
   replayDifferences.push(...assertGradientReplay(nodeExport.json, artifacts.JSON));
   checks.push(
-    'Workspace V7 reopens offline with identical source/proposed origins and byte-identical browser/Node SVG/CSS and exact JSON except independently passing receipt bounds; the original review is unchanged.'
+    'Workspace V9 reopens offline with identical source/proposed origins and byte-identical browser/Node SVG/CSS and exact JSON except independently passing receipt bounds; the original review is unchanged.'
   );
   await editor.getByLabel('Use', { exact: true }).selectOption('product');
   await expect(editor.getByRole('alert')).toContainText('current use and mode');
   await expect(editor.getByLabel('Use', { exact: true })).toHaveValue('brand');
   await editor.getByRole('button', { name: 'Add stop', exact: true }).click();
   await editor.getByLabel('Stop 2 position', { exact: true }).fill('35');
+  await expect(editor).toContainText(
+    'Showing the last generated gradient. Your current edits have not been generated.'
+  );
   await editor.getByRole('button', { name: 'Make gradient', exact: true }).click();
+  await expect(editor).not.toContainText(
+    'Showing the last generated gradient. Your current edits have not been generated.'
+  );
   const edited = JSON.parse(await download(editor, 'JSON'));
   expect(edited.design.stops).toHaveLength(3);
   expect(edited.design.stops[1].position).toBe(0.35);
   expect(edited.catalog).toEqual(exported.catalog);
   expect(edited.design.sourceModelHash).toBe(exported.design.sourceModelHash);
   await editor.getByRole('button', { name: 'Return to source colors', exact: true }).click();
-  await editor.getByRole('button', { name: 'Make gradient', exact: true }).click();
-  expect(JSON.parse(await download(editor, 'JSON')).schemaVersion).toBe(
-    'teul.guideline-authored-gradient-export.v4'
+  await expect(editor).toContainText(
+    'Showing the last generated gradient. Your current edits have not been generated.'
   );
+  await editor.getByRole('button', { name: 'Make gradient', exact: true }).click();
+  await expect(editor).not.toContainText(
+    'Showing the last generated gradient. Your current edits have not been generated.'
+  );
+  const returnedToSource = JSON.parse(await download(editor, 'JSON'));
+  expect(returnedToSource.schemaVersion).toBe('teul.guideline-authored-gradient-export.v4');
+  expect(returnedToSource.catalog).toBeNull();
   checks.push(
     'Editing retains catalog permission and exact source identity; changing use cannot silently expand permission, and returning to source colors removes proposed stops.'
   );

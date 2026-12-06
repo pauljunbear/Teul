@@ -25,6 +25,7 @@ import {
 import { FigmaConnectionStore } from '../../services/guideline-intake/dist/figmaConnectionStore.js';
 import { createWebsiteCaptureProcessor } from '../../services/guideline-intake/dist/websiteCapture.js';
 import { WEBSITE_REQUEST_VERSION } from '../../services/guideline-intake/dist/websiteProtocol.js';
+import { launchStudioChromiumServer } from './playwrightLaunch.mjs';
 
 // Authored fixtures and injected transports only. The launcher is not qualified OS isolation.
 const directory = await realpath(await mkdtemp(path.join(tmpdir(), 'teul-host-integration-')));
@@ -156,7 +157,7 @@ const website = createWebsiteCaptureProcessor({
   }),
   launch: async signal => {
     signal.throwIfAborted();
-    const process = await chromium.launchServer({
+    const process = await launchStudioChromiumServer({
       headless: true,
       host: '127.0.0.1',
       args: [

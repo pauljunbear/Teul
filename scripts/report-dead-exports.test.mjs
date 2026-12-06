@@ -60,3 +60,49 @@ test('a missing declared entrypoint fails rather than reporting a clean graph', 
     /Missing missing entrypoint/
   );
 });
+
+test('resolves Vite worker query imports, lazy default exports, and guideline-intake surface', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'teul-dead-report-vite-'));
+  const write = (file, text) => {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    writeFileSync(path.join(root, file), text);
+  };
+  try {
+    write(
+      'web/src/main.ts',
+      "import Worker from './calc.worker?worker&inline'; declare function lazy<T>(f: () => Promise<T>): T; console.log(Worker, lazy(() => import('./LazyPanel'))); void import('./NamedOnly').then(m => m.used());"
+    );
+    write(
+      'web/src/NamedOnly.ts',
+      "export function used() { return 1; } export default function UnusedDefault() { return 2; }"
+    );
+    write('web/src/calc.worker.ts', 'export const workerReady = true;');
+    write('web/src/LazyPanel.ts', 'export default function LazyPanel() { return 1; }');
+    write('services/guideline-intake/src/start.ts', "import { boot } from './server'; boot();");
+    write(
+      'services/guideline-intake/src/server.ts',
+      'export function boot() {} export function deadHelper() {}'
+    );
+    const options = {
+      moduleResolution: ts.ModuleResolutionKind.Node10,
+      module: ts.ModuleKind.ESNext,
+      target: ts.ScriptTarget.ES2022,
+    };
+    const surfaces = [
+      { name: 'studio', entries: [path.join(root, 'web/src/main.ts')], options },
+      {
+        name: 'guideline-intake',
+        entries: [path.join(root, 'services/guideline-intake/src/start.ts')],
+        options,
+      },
+    ];
+    const result = reportDeadExports({ root, surfaces });
+    assert.deepEqual(
+      result.exports.map(item => item.name).sort(),
+      ['UnusedDefault', 'deadHelper', 'workerReady']
+    );
+    assert.deepEqual(result.unreachedFiles, []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

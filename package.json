@@ -10,10 +10,9 @@
   "description": "Teul helps designers explore historical color, build tested color systems, and apply documented layout grids in Figma.",
   "main": "dist/code.js",
   "scripts": {
-    "audit": "node --test scripts/dependency-audit-policy.test.mjs && node scripts/dependency-audit-policy.mjs && npm run audit:prototype",
+    "audit": "node --test scripts/dependency-audit-policy.test.mjs && node scripts/dependency-audit-policy.mjs",
     "audit:raw": "npm audit --audit-level=moderate",
     "audit:production": "npm audit --omit=dev --audit-level=moderate",
-    "audit:prototype": "npm audit --prefix prototypes/navigation-study --audit-level=low",
     "test:audit-policy": "node --test scripts/dependency-audit-policy.test.mjs",
     "build": "webpack --mode=production",
     "build:generic-candidate": "webpack --mode=production --env genericColorBuilder=true",
@@ -56,7 +55,6 @@
   "author": "Paul Jun",
   "license": "SEE LICENSE IN LICENSE",
   "dependencies": {
-    "lucide-react": "1.24.0",
     "preact": "^10.29.7",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
@@ -101,6 +99,7 @@
     "jsdom": "^27.4.0",
     "lint-staged": "^16.2.7",
     "playwright-core": "1.61.1",
+    "lucide-react": "1.24.0",
     "prettier": "^3.7.4",
     "terser-webpack-plugin": "^5.3.10",
     "ts-loader": "^9.5.1",

@@ -18,7 +18,6 @@ import type {
   ColorSystemStrategySetV2,
 } from './colorSystemBuilderV2Contracts';
 import {
-  buildColorSystemPresentationProfileV2,
   type BuildColorSystemPresentationProfileV2Input,
   type ColorSystemPresentationProfileV2,
 } from './colorSystemPresentationProfileV2';
@@ -35,7 +34,6 @@ import { composeColorSystemSectionBlueprintV2 } from './colorSystemSectionCompos
 import {
   buildColorSystemGenericPresentationProfileV2,
   compileColorSystemGenericPolicyHandoffSourceV2,
-  compileColorSystemSourceV2,
   type CompileColorSystemGenericPolicyHandoffSourceV2Input,
   type CompileColorSystemSourceV2Input,
   type ColorSystemSourceCompilerV2Result,
@@ -716,37 +714,6 @@ function recommendedDirection(
     authority: 'teul-recommendation',
     ownerAcceptance: false,
   };
-}
-
-/**
- * Pure v2 orchestration. Every stage consumes immutable data and returns
- * blueprints only; this function never invokes Figma, storage, network, clock,
- * randomness, review approval, or document mutation APIs.
- */
-export function buildColorSystemBuilderOrchestratorV2(
-  input: ColorSystemBuilderOrchestratorV2Input
-): ColorSystemBuilderOrchestratorV2Result {
-  const presentation = buildColorSystemPresentationProfileV2(input.presentation);
-  if (presentation.status === 'blocked') {
-    return blockedBeforeDirections(
-      null,
-      null,
-      asBlocker(
-        'presentation',
-        presentation.blocker.code,
-        `${presentation.blocker.message} Missing: ${presentation.missingFields.join(', ')}.`
-      )
-    );
-  }
-  const source = compileColorSystemSourceV2(input.source);
-  if (source.status === 'confirmation-required') {
-    return blockedBeforeDirections(
-      presentation.profile,
-      null,
-      asBlocker('source', source.confirmation.code, source.confirmation.consequence)
-    );
-  }
-  return buildColorSystemBuilderFromReadySourceV2(presentation.profile, source, input);
 }
 
 function buildColorSystemBuilderFromReadySourceV2(

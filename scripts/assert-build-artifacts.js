@@ -65,7 +65,7 @@ const candidateManifestPath = path.join(rootDir, 'figma-candidate', 'manifest.js
 const productionManifest = JSON.parse(fs.readFileSync(productionManifestPath, 'utf8'));
 const candidateManifest = JSON.parse(fs.readFileSync(candidateManifestPath, 'utf8'));
 const expectedManifestIdentity = {
-  production: { name: 'Teul', id: '1289773781827405726' },
+  production: { name: 'Teul', id: '1706327214291372108' },
   candidate: { name: 'Teul Candidate', id: '1289773781827405727' },
 };
 const manifestPath =

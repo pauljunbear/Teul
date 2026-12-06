@@ -30,6 +30,7 @@ export const GUIDELINE_GATE_STEPS = Object.freeze(
     ...[
       'test:guideline-host',
       'test:guideline-host-integration',
+      'test:guideline-native-assistance',
       'test:guideline-assistance',
       'test:guideline-numeric',
       'test:guideline-statement-review',
@@ -56,6 +57,10 @@ export const GUIDELINE_GATE_STEPS = Object.freeze(
       'test:guideline-gradient-catalog',
       'test:guideline-gradient-worker',
       'test:guideline-accessibility',
+      'test:guideline-context-paints',
+      'test:guideline-construction-portability',
+      'test:guideline-composition-panel',
+      'test:guideline-mixed-composition',
       'test:guideline-capacity',
       'test:guideline-gradient-performance',
     ].map(script => ({ scope: 'studio', script })),
@@ -235,6 +240,7 @@ export async function runLocalVerification({
   const builds = [];
   let currentBuild;
   let currentProfile;
+  let intakeBuilt = false;
   const snapshot = () => artifactFiles(rootDir).map(file => describeArtifact(rootDir, file));
   const assertBuildUnchanged = () => {
     if (currentBuild && JSON.stringify(currentBuild.artifacts) !== JSON.stringify(snapshot()))
@@ -259,8 +265,11 @@ export async function runLocalVerification({
       childEnv.VITE_GUIDELINE_IMPORT = String(!!step.guidelines);
       delete childEnv.STUDIO_URL;
       delete childEnv.STUDIO_DEV_URL;
+      delete childEnv.TEUL_SKIP_INTAKE_BUILD;
       if (step.script === 'test:guideline-gradient-performance')
         childEnv.GUIDELINE_GRADIENT_REPETITIONS = '30';
+      if (step.scope === 'studio' && step.guidelines && intakeBuilt)
+        childEnv.TEUL_SKIP_INTAKE_BUILD = '1';
       const evidence = step.server
         ? `${browserEvidence}/${step.script.replaceAll(':', '-')}`
         : undefined;
@@ -294,6 +303,8 @@ export async function runLocalVerification({
           env: childEnv,
           signal,
         });
+        if (!exitCode && step.scope === 'intake' && step.script === 'test:intake')
+          intakeBuilt = true;
         if (!exitCode && building) {
           const artifacts = snapshot();
           if (!artifacts.some(a => a.path === 'web/dist/index.html' && a.present))

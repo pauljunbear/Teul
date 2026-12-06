@@ -48,8 +48,6 @@ import {
 import { compareText, hexToOklch, hexToRgb, rgbToHex } from './utils';
 import { colorSystemTerritoryContainsOklchV1 } from './colorSystemPerceptualBoundsV1';
 
-export const COLOR_SYSTEM_SECONDARY_ENGINE_V2_POLICY_VERSION = 'teul-secondary-engine/v2' as const;
-
 export const COLOR_SYSTEM_SECONDARY_ENGINE_V2_DIRECTIONS = COLOR_SYSTEM_SECONDARY_DIRECTIONS_V3;
 
 export type ColorSystemSecondaryDirectionV2 =

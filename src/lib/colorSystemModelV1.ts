@@ -323,59 +323,77 @@ function fail(
   throw new ColorSystemModelV1Error(code, path, message);
 }
 
+const INDEX_KEY_RE = /^(?:0|[1-9][0-9]*)$/;
+
 /** Reject executable JS values before any semantic property is read or serialized. */
 function assertJsonData(value: unknown): void {
   let nodes = 0;
   let stringBytes = 0;
   const ancestors = new Set<object>();
-  function visit(item: unknown, path: string, depth: number): void {
+  const segments: string[] = [];
+  const currentPath = (extra?: string): string => {
+    let out = '$';
+    for (let i = 0; i < segments.length; i += 1) out += `.${segments[i]}`;
+    return extra ? `${out}.${extra}` : out;
+  };
+  function visit(item: unknown, depth: number): void {
     if (++nodes > LIMITS.maximumNodes || depth > LIMITS.maximumDepth)
-      fail(path, 'JSON structure exceeds bounded depth or node count.', 'MODEL_LIMIT_EXCEEDED');
+      fail(
+        currentPath(),
+        'JSON structure exceeds bounded depth or node count.',
+        'MODEL_LIMIT_EXCEEDED'
+      );
     if (typeof item === 'string') {
       stringBytes += utf8ByteLength(item);
       if (stringBytes > LIMITS.maximumBytes)
-        fail(path, 'Text exceeds 2 MiB UTF-8.', 'MODEL_LIMIT_EXCEEDED');
+        fail(currentPath(), 'Text exceeds 2 MiB UTF-8.', 'MODEL_LIMIT_EXCEEDED');
       return;
     }
     if (item === null || typeof item === 'boolean') return;
     if (typeof item === 'number') {
-      if (!Number.isFinite(item)) fail(path, 'Only finite JSON numbers are supported.');
+      if (!Number.isFinite(item)) fail(currentPath(), 'Only finite JSON numbers are supported.');
       return;
     }
-    if (typeof item !== 'object') fail(path, 'Only inert JSON data is supported.');
-    if (ancestors.has(item)) fail(path, 'Cyclic data is not JSON.');
+    if (typeof item !== 'object') fail(currentPath(), 'Only inert JSON data is supported.');
+    if (ancestors.has(item)) fail(currentPath(), 'Cyclic data is not JSON.');
     const isArray = Array.isArray(item);
-    if (isArray && Object.getPrototypeOf(item) !== Array.prototype)
-      fail(path, 'Expected a plain JSON array.');
-    if (!isArray && ![Object.prototype, null].includes(Object.getPrototypeOf(item)))
-      fail(path, 'Expected a plain JSON object.');
-    const descriptors = Object.getOwnPropertyDescriptors(item);
+    const proto = Object.getPrototypeOf(item);
+    if (isArray && proto !== Array.prototype) fail(currentPath(), 'Expected a plain JSON array.');
+    if (!isArray && proto !== Object.prototype && proto !== null)
+      fail(currentPath(), 'Expected a plain JSON object.');
     const ownKeys = Reflect.ownKeys(item);
-    if (ownKeys.some(key => typeof key !== 'string')) fail(path, 'Symbol fields are unsupported.');
-    if (isArray && (item.length > LIMITS.maximumEvidence || ownKeys.length !== item.length + 1))
+    const keyCount = ownKeys.length;
+    for (let index = 0; index < keyCount; index += 1) {
+      if (typeof ownKeys[index] !== 'string') fail(currentPath(), 'Symbol fields are unsupported.');
+    }
+    if (isArray && (item.length > LIMITS.maximumEvidence || keyCount !== item.length + 1))
       fail(
-        path,
+        currentPath(),
         'Array is sparse, extended, or exceeds the bounded length.',
         'MODEL_LIMIT_EXCEEDED'
       );
-    if (!isArray && ownKeys.length > LIMITS.maximumEvidence)
-      fail(path, 'Object exceeds the bounded field count.', 'MODEL_LIMIT_EXCEEDED');
+    if (!isArray && keyCount > LIMITS.maximumEvidence)
+      fail(currentPath(), 'Object exceeds the bounded field count.', 'MODEL_LIMIT_EXCEEDED');
     ancestors.add(item);
-    for (const key of ownKeys as string[]) {
+    for (let index = 0; index < keyCount; index += 1) {
+      const key = ownKeys[index] as string;
       if (isArray && key === 'length') continue;
-      if (['__proto__', 'constructor', 'prototype'].includes(key))
-        fail(`${path}.${key}`, 'Prototype-bearing fields are unsupported.');
-      if (isArray && (!/^(0|[1-9][0-9]*)$/.test(key) || Number(key) >= item.length))
-        fail(path, 'Arrays may contain only contiguous index fields.');
-      const descriptor = descriptors[key];
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype')
+        fail(currentPath(key), 'Prototype-bearing fields are unsupported.');
+      if (isArray && (!INDEX_KEY_RE.test(key) || Number(key) >= item.length))
+        fail(currentPath(), 'Arrays may contain only contiguous index fields.');
+      const descriptor = Object.getOwnPropertyDescriptor(item, key)!;
       if (!descriptor.enumerable || !('value' in descriptor))
-        fail(`${path}.${key}`, 'Accessors and non-enumerable fields are unsupported.');
-      visit(descriptor.value, `${path}.${key}`, depth + 1);
+        fail(currentPath(key), 'Accessors and non-enumerable fields are unsupported.');
+      segments.push(key);
+      visit(descriptor.value, depth + 1);
+      segments.pop();
     }
     ancestors.delete(item);
   }
-  visit(value, '$', 0);
-  if (utf8ByteLength(canonicalJson(value)) > LIMITS.maximumBytes)
+  visit(value, 0);
+  // visit() proved value is pure inert JSON; key order does not affect UTF-8 byte length.
+  if (utf8ByteLength(JSON.stringify(value)) > LIMITS.maximumBytes)
     fail('$', 'Model exceeds 2 MiB UTF-8 JSON.', 'MODEL_LIMIT_EXCEEDED');
 }
 
@@ -1573,9 +1591,7 @@ export function buildColorSystemRuleAdoptionsV1(
   return normalizeAdoptions(completed, model.rules);
 }
 
-/** Explicit authoring operation; normalization does not infer roles, rules or approval. */
-export function buildColorSystemModelV1(value: unknown): ColorSystemModelV1 {
-  assertJsonData(value);
+function buildValidatedColorSystemModelV1(value: unknown): ColorSystemModelV1 {
   const content = normalizeContent(value);
   validateReferences(content);
   const dependencyHash = createRuleDependencyHasher(content);
@@ -1588,10 +1604,20 @@ export function buildColorSystemModelV1(value: unknown): ColorSystemModelV1 {
         'STALE_RULE_ADOPTION'
       );
   }
-  const model = { ...content, modelHash: exactHash(content) };
-  if (utf8ByteLength(canonicalJson(model)) > LIMITS.maximumBytes)
+  const contentJson = canonicalJson(content);
+  const modelHash = deterministicContentHash(contentJson);
+  const model = { ...content, modelHash };
+  // content is a non-empty normalized object without modelHash; adding
+  // ,"modelHash":"<modelHash>" adds exactly 15 + modelHash.length ASCII bytes.
+  if (utf8ByteLength(contentJson) + 15 + modelHash.length > LIMITS.maximumBytes)
     fail('$', 'Model including its hash exceeds 2 MiB UTF-8 JSON.', 'MODEL_LIMIT_EXCEEDED');
   return model;
+}
+
+/** Explicit authoring operation; normalization does not infer roles, rules or approval. */
+export function buildColorSystemModelV1(value: unknown): ColorSystemModelV1 {
+  assertJsonData(value);
+  return buildValidatedColorSystemModelV1(value);
 }
 
 /** JSON.parse normally drops duplicate object members; reject them before semantic import. */
@@ -1642,7 +1668,7 @@ export function parseColorSystemModelV1(value: unknown): ColorSystemModelV1 {
   const input = record(decoded, '$', [...MODEL_KEYS, 'modelHash']);
   const expected = hash(input.modelHash, '$.modelHash');
   const { modelHash: _modelHash, ...content } = input;
-  const result = buildColorSystemModelV1(content);
+  const result = buildValidatedColorSystemModelV1(content);
   if (result.modelHash !== expected)
     fail('$.modelHash', 'Model content does not match the supplied hash.', 'MODEL_HASH_MISMATCH');
   return result;

@@ -1,4 +1,4 @@
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { preview } from 'vite';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { chooseGuidelineTask } from './guideline-task-navigation.mjs';
 import { guidelineProjectView } from './guideline-project-view.mjs';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const runtime = `node${process.versions.node.split('.')[0]}`;
 const output = path.resolve('../release/figma-library');
@@ -43,7 +44,7 @@ try {
     .update(await readFile(new URL(import.meta.url)))
     .digest('hex');
   const url = server.resolvedUrls.local[0];
-  browser = await chromium.launch({ headless: true });
+  browser = await launchStudioChromium();
   const context = await browser.newContext({
     acceptDownloads: true,
     viewport: { width: 1440, height: 1100 },

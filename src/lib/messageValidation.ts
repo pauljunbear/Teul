@@ -853,7 +853,6 @@ export function validateUIToPluginMessage(message: unknown): MessageValidationRe
       return isColorSystemAuthoringRequestV1(message)
         ? valid(message)
         : invalid('Invalid color-system authoring request.');
-    case 'analyze-intelligent-color-system-v2':
     case 'create-intelligent-color-system-v2':
     case 'analyze-generic-color-system-v2':
     case 'cancel-generic-color-system-v2':

@@ -14,8 +14,6 @@ export const REVIEWED_VALUE_LIMITS = Object.freeze({
   rasterDimension: 256,
   bytes: 6 * 1024 * 1024,
 });
-export const PDF_REGION_VERSION = 'teul.pdf-region.v1' as const;
-export const REVIEWED_VALUE_VERSION = 'teul.reviewed-value.v1' as const;
 export interface PdfRegionWitness {
   schemaVersion: 'teul.pdf-region.v1';
   captureHash: string;

@@ -157,10 +157,11 @@ describe('grid catalog request lifecycle', () => {
     vi.useRealTimers();
   });
   const latest = () => post.mock.calls.at(-1)![0].pluginMessage as GetGridPresetCatalogMessage;
-  const deliver = (message: unknown, source: Window | null = window.parent) =>
+  // Figma does not deliver plugin replies from window.parent; model that sender.
+  const deliver = (message: unknown, source: Window | null = null) =>
     window.dispatchEvent(new MessageEvent('message', { source, data: { pluginMessage: message } }));
 
-  it('requires both the parent source and current request, then caches owned data', async () => {
+  it('accepts only the current request, from the sender Figma uses, then caches owned data', async () => {
     const controller = new AbortController();
     const promise = load(controller.signal);
     const current = latest();
@@ -168,7 +169,6 @@ describe('grid catalog request lifecycle', () => {
     void promise.then(() => {
       settled = true;
     });
-    deliver(getGridPresetCatalog(current), null);
     deliver(getGridPresetCatalog({ ...current, requestId: 'old-request' }));
     await Promise.resolve();
     expect(settled).toBe(false);

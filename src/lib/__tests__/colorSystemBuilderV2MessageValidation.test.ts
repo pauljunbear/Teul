@@ -390,17 +390,7 @@ describe('colorSystemBuilderV2MessageValidation', () => {
     }
   });
 
-  it('accepts the intentionally minimal two-action UI protocol', () => {
-    expect(
-      validateColorSystemBuilderV2UIMessage({
-        type: 'analyze-intelligent-color-system-v2',
-        requestId: 'builder:1',
-        sourceScopeMode: 'auto',
-        usageScope: 'selection',
-        confirmWholeFile: true,
-        dataVisualization,
-      }).valid
-    ).toBe(true);
+  it('accepts create-intelligent-color-system-v2 and rejects the retired legacy analyze message', () => {
     expect(
       validateColorSystemBuilderV2UIMessage({
         type: 'create-intelligent-color-system-v2',
@@ -412,37 +402,14 @@ describe('colorSystemBuilderV2MessageValidation', () => {
         manualPublicationAcknowledged: true,
       }).valid
     ).toBe(true);
-  });
-
-  it('rejects ambiguous source authorization and malformed Data Visualization requests', () => {
     expect(
       validateColorSystemBuilderV2UIMessage({
         type: 'analyze-intelligent-color-system-v2',
         requestId: 'builder:1',
         sourceScopeMode: 'auto',
         usageScope: 'selection',
-        confirmWholeFile: false,
-        dataVisualization,
-      }).valid
-    ).toBe(false);
-    expect(
-      validateColorSystemBuilderV2UIMessage({
-        type: 'analyze-intelligent-color-system-v2',
-        requestId: 'builder:1',
-        sourceScopeMode: 'manual',
-        usageScope: 'current-page',
-        confirmWholeFile: false,
-        dataVisualization: { ...dataVisualization, categoricalMarkCount: 9 },
-      }).valid
-    ).toBe(false);
-    expect(
-      validateColorSystemBuilderV2UIMessage({
-        type: 'analyze-intelligent-color-system-v2',
-        requestId: 'builder:1',
-        sourceScopeMode: 'manual',
-        usageScope: 'whole-file',
         confirmWholeFile: true,
-        dataVisualization: { ...dataVisualization, midpointMeaning: ' ' },
+        dataVisualization,
       }).valid
     ).toBe(false);
   });

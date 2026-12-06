@@ -1,10 +1,11 @@
 import { chooseGuidelineTask } from './guideline-task-navigation.mjs';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { createServer, preview } from 'vite';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { assertGradientReplay } from './assert-gradient-replay.mjs';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const server = await createServer({
   mode: 'guideline-proof',
@@ -15,7 +16,7 @@ const url = production.resolvedUrls.local[0],
   runtime = `node${process.versions.node.split('.')[0]}`;
 const output = path.resolve('../release/guideline-gradient-assessment');
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ headless: true });
+const browser = await launchStudioChromium();
 const context = await browser.newContext({
   acceptDownloads: true,
   viewport: { width: 1440, height: 1100 },

@@ -6,17 +6,8 @@ import {
   WEBSITE_DRAFT_VERSION,
   WEBSITE_REVIEW_VERSION,
 } from './websiteReview';
-import {
-  createSourceProjectCompiler,
-  type SourceProjectInput,
-  type SourceProject,
-} from './sourceProject';
+import { createSourceProjectCompiler, type SourceProject } from './sourceProject';
 export const WEBSITE_PROJECT_VERSION = 'teul.website-project.v1' as const;
-export type WebsiteProjectInput = SourceProjectInput<
-  WebsiteCapturePacket,
-  typeof WEBSITE_DRAFT_VERSION,
-  typeof WEBSITE_REVIEW_VERSION
->;
 export type WebsiteProject = SourceProject<
   WebsiteCapturePacket,
   typeof WEBSITE_DRAFT_VERSION,

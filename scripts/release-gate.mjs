@@ -22,7 +22,7 @@ export const RECEIPT_SCHEMA_VERSION = 'teul.release-gate.receipt.v1';
 export const EVIDENCE_DIRECTORY = 'docs/evidence/gates';
 
 export const RELEASE_GATE_STEPS = Object.freeze([
-  { script: 'audit', purpose: 'Fail-closed dependency policy for the root and prototype graphs' },
+  { script: 'audit', purpose: 'Fail-closed dependency policy for the root graph' },
   { script: 'lint', purpose: 'ESLint with zero warnings allowed' },
   { script: 'typecheck', purpose: 'TypeScript without emit' },
   { script: 'test:coverage', purpose: 'Vitest suite with coverage thresholds' },

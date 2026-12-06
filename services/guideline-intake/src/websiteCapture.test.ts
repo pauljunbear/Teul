@@ -52,6 +52,7 @@ function fixture(
       launches++;
       const browser = await chromium.launch({
         headless: true,
+        ...(process.env.STUDIO_CHROME ? { executablePath: process.env.STUDIO_CHROME } : {}),
         chromiumSandbox: true,
         proxy: { server: 'http://127.0.0.1:9', bypass: '<-loopback>' },
         args: ['--disable-quic', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],

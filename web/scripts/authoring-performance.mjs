@@ -1,10 +1,10 @@
 /** Real production browser timings over the built lazy authoring API, independent of UI selectors. */
-import { chromium } from '@playwright/test';
 import { readdir, readFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const url = process.env.STUDIO_URL || 'http://127.0.0.1:5180';
@@ -22,10 +22,7 @@ const assetBytes = await readFile(path.join(assets, filename));
 const allJs = await Promise.all(
   files.filter(name => name.endsWith('.js')).map(name => readFile(path.join(assets, name)))
 );
-const browser = await chromium.launch({
-  headless: true,
-  ...(process.env.STUDIO_CHROME ? { executablePath: process.env.STUDIO_CHROME } : {}),
-});
+const browser = await launchStudioChromium();
 const errors = [];
 let measurements;
 try {

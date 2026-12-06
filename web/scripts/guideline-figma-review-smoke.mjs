@@ -1,11 +1,12 @@
 import { chooseGuidelineTask } from './guideline-task-navigation.mjs';
 import { guidelineProjectView } from './guideline-project-view.mjs';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { preview } from 'vite';
 import { canonicalIntakeJson } from '../../services/guideline-intake/dist/protocol.js';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const source = {
   schemaVersion: 'teul.figma-rest-capture.v1',
@@ -82,10 +83,7 @@ const server = await preview({
 let browser, page, url;
 try {
   url = server.resolvedUrls.local[0];
-  browser = await chromium.launch({
-    headless: true,
-    ...(process.env.STUDIO_CHROME ? { executablePath: process.env.STUDIO_CHROME } : {}),
-  });
+  browser = await launchStudioChromium();
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1100 },
     acceptDownloads: true,
@@ -389,17 +387,18 @@ try {
   await apply.click();
   await chooseGuidelineTask(page, 'gradient');
   await expect(gradient).toBeVisible();
-  const twoModeProject = JSON.parse(await download(page, 'Save Figma project'));
+  const twoModeWorkspace = JSON.parse(await download(page, 'Save Figma project'));
+  const twoModeProject = guidelineProjectView(twoModeWorkspace);
   expect(twoModeProject.review).not.toBeNull();
   for (const mode of twoModeProject.draft.scales[0].modes)
     expect(mode.anchors.map(item => item.slotId)).toEqual(['200', '900']);
-  await open(twoModeProject);
+  await open(twoModeWorkspace);
   await modeEditor.selectOption(night);
   await expect(
     scale.locator('.guideline-scale-slot').first().getByLabel('Source color', { exact: true })
   ).toHaveValue(nightAnchor);
   await scale.getByRole('button', { name: 'Remove slot 200 from Primary', exact: true }).click();
-  const deleted = JSON.parse(await download(page, 'Save Figma project'));
+  const deleted = guidelineProjectView(JSON.parse(await download(page, 'Save Figma project')));
   for (const mode of deleted.draft.scales[0].modes)
     expect(mode.anchors.map(item => item.slotId)).toEqual(['900']);
   checks.push(

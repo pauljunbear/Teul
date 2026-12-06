@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { JSDOM, VirtualConsole } = require('jsdom');
+const { waitForStartupReady } = require('./smoke-production-ui-ready');
 
 require('./register-typescript');
 const { deterministicContentHash } = require('../src/lib/colorSystemHashing.ts');
@@ -1254,8 +1255,10 @@ function continueGenericAnalysisToReview(dom, analyzeRequest, onReady) {
   }, 0);
 }
 
+let hadJsdomError = false;
 const virtualConsole = new VirtualConsole();
 virtualConsole.on('jsdomError', error => {
+  hadJsdomError = true;
   console.error(`Production UI smoke failed: ${error.message}`);
   process.exitCode = 1;
 });
@@ -1280,22 +1283,21 @@ const dom = new JSDOM(fs.readFileSync(uiPath, 'utf8'), {
   },
 });
 
-setTimeout(() => {
+const RAIL_TAB_SELECTOR = '[role="tablist"][aria-label="Teul sections"] [role="tab"]';
+const getRailTabs = () => Array.from(dom.window.document.querySelectorAll(RAIL_TAB_SELECTOR));
+const hasRequestedDocumentProfile = () =>
+  backendMessages.some(payload => payload?.pluginMessage?.type === 'get-document-color-profile');
+
+const runStartupAssertions = () => {
   // Rendered copy only: body.textContent would also include the inlined bundle source.
   const appText = dom.window.document.getElementById('react-page')?.textContent || '';
-  const railTabs = Array.from(
-    dom.window.document.querySelectorAll(
-      '[role="tablist"][aria-label="Teul sections"] [role="tab"]'
-    )
-  );
+  const railTabs = getRailTabs();
   const railLabels = railTabs.map(tab => tab.textContent?.trim());
   const expectedRailLabels =
     genericReleaseChannel === 'disabled'
       ? ['Color', 'Grids', 'Check', 'More']
       : ['Color', 'Grids', 'Check', 'Color system', 'More'];
-  const requestedProfile = backendMessages.some(
-    payload => payload?.pluginMessage?.type === 'get-document-color-profile'
-  );
+  const requestedProfile = hasRequestedDocumentProfile();
 
   if (JSON.stringify(railLabels) !== JSON.stringify(expectedRailLabels)) {
     console.error(
@@ -2327,4 +2329,12 @@ setTimeout(() => {
       });
     }, 0);
   }, 0);
-}, 50);
+};
+
+waitForStartupReady({
+  isReady: () =>
+    hadJsdomError ||
+    (hasRequestedDocumentProfile() && dom.window.document.querySelector(RAIL_TAB_SELECTOR) !== null),
+  onReady: runStartupAssertions,
+  onTimeout: runStartupAssertions,
+});

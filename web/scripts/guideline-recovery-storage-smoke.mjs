@@ -1,7 +1,8 @@
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createServer } from 'vite';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const server = await createServer({
   mode: 'guideline-proof',
@@ -11,10 +12,7 @@ await server.listen();
 const url = server.resolvedUrls.local[0],
   output = path.resolve('../release/guideline-job-recovery');
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({
-  headless: true,
-  ...(process.env.STUDIO_CHROME ? { executablePath: process.env.STUDIO_CHROME } : {}),
-});
+const browser = await launchStudioChromium();
 const context = await browser.newContext();
 const first = await context.newPage(),
   second = await context.newPage();

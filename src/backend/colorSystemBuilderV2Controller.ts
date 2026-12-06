@@ -2092,7 +2092,3 @@ export async function handleConfirmGenericColorSystemPlanV2(
 export function handleCancelGenericColorSystemV2(message: CancelGenericColorSystemV2Message): void {
   initializedController().handleCancelGeneric(message);
 }
-
-export function clearColorSystemBuilderV2Sessions(): void {
-  activeController?.clearSessions();
-}

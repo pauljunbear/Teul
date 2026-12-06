@@ -142,7 +142,6 @@ export function ColorSystemAuthoringV1({ isDark }: { isDark: boolean }) {
   React.useLayoutEffect(() => {
     const reads = fileRead;
     const receive = (event: MessageEvent) => {
-      if (event.source !== parent) return;
       const message: unknown = event.data?.pluginMessage;
       if (!isColorSystemAuthoringResultV1(message) || message.requestId !== pending.current) return;
       consumeRequestId(message.requestId);

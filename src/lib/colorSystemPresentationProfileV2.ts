@@ -688,20 +688,6 @@ export function buildColorSystemPresentationProfileV2(
   };
 }
 
-export function assertColorSystemPresentationProfileV2Integrity(
-  profile: ColorSystemPresentationProfileV2,
-  input: BuildColorSystemPresentationProfileV2Input
-): void {
-  assertColorSystemPresentationProfileV2ContentIntegrity(profile);
-  const rebuilt = buildColorSystemPresentationProfileV2(input);
-  if (rebuilt.status !== 'ready' || canonicalJson(rebuilt.profile) !== canonicalJson(profile)) {
-    fail(
-      'PRESENTATION_PROFILE_INTEGRITY',
-      'Presentation profile failed canonical integrity validation.'
-    );
-  }
-}
-
 /**
  * Downstream consumers validate the normalized profile without retaining the
  * raw source extraction. Source-bound normalization is still proven by

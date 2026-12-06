@@ -1,9 +1,10 @@
 import { chooseGuidelineTask } from './guideline-task-navigation.mjs';
 import { guidelineProjectView } from './guideline-project-view.mjs';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { preview } from 'vite';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const server = process.env.STUDIO_URL
   ? null
@@ -24,10 +25,7 @@ const checks = [];
 const diagnostics = [];
 let mainPage;
 try {
-  browser = await chromium.launch({
-    headless: true,
-    ...(process.env.STUDIO_CHROME ? { executablePath: process.env.STUDIO_CHROME } : {}),
-  });
+  browser = await launchStudioChromium();
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1100 },
     acceptDownloads: true,
@@ -384,7 +382,7 @@ try {
     'Source scale names, irregular positions and an unfinished relationship survive review/project recovery'
   );
   const richProjectJson = await download('Download project');
-  const richProject = JSON.parse(richProjectJson);
+  const richProject = guidelineProjectView(richProjectJson);
   expect(richProject.schemaVersion).toBe('teul.guideline-project.v3');
   const originalModel = richProject.review.model;
   expect(originalModel.scales[0].slots.map(slot => [slot.id, slot.position])).toEqual(
@@ -431,7 +429,7 @@ try {
     extension.getByRole('button', { name: 'Apply extension rule decisions', exact: true })
   ).toBeDisabled();
   await expect(extension).toContainText(
-    'This extension remains unapproved. Source rules are unchanged'
+    'These additions remain unapproved. Source rules are unchanged'
   );
   await extension.getByRole('combobox', { name: /^Decision for / }).selectOption('accepted');
   await extension
@@ -478,10 +476,15 @@ try {
   expect(retainedOutputs.application.exportable).toBe(true);
   await chooseGuidelineTask(page, 'extension');
   await extension.getByLabel('New shade 1 position', { exact: true }).fill('700');
+  await expect(extension).toContainText(
+    'Showing the last generated scale. Your current edits have not been generated.'
+  );
   await chooseGuidelineTask(page, 'application');
-  await expect(
-    application.getByRole('button', { name: 'Save application', exact: true })
-  ).toHaveCount(0);
+  await choosePaint('Canvas', '#182E34');
+  await expect(application).toContainText(
+    'Showing the last checked application. Your current edits have not been checked.'
+  );
+  expect(await download('Save application')).toBe(sourceApplication);
   await page.getByLabel('Open guideline project', { exact: true }).setInputFiles({
     name: 'selected-workspace.json',
     mimeType: 'application/json',
@@ -536,15 +539,18 @@ try {
   );
 
   await choosePaint('Hover action', '#F4EFE6');
-  await expect(
-    application.getByRole('button', { name: 'Save application', exact: true })
-  ).toHaveCount(0);
+  await expect(application).toContainText(
+    'Showing the last checked application. Your current edits have not been checked.'
+  );
   await application.getByRole('button', { name: 'Check application', exact: true }).click();
   await expect(application.getByRole('status')).toContainText('needs changes');
-  await expect(application.getByRole('img')).toHaveCount(5);
-  await expect(
-    application.getByRole('button', { name: 'Save application', exact: true })
-  ).toHaveCount(0);
+  await expect(application.getByRole('status')).toContainText(
+    'last checked application and exports are retained'
+  );
+  const failedHoverAttempt = application.locator('.guideline-failed-attempt');
+  await expect(failedHoverAttempt).toContainText('Latest attempt needs changes');
+  await expect(failedHoverAttempt.getByRole('img')).toHaveCount(5);
+  expect(await download('Save application')).toBe(sourceApplication);
   const openApplication = async text =>
     application.getByLabel('Open saved application', { exact: true }).setInputFiles({
       name: 'application.json',
@@ -553,13 +559,17 @@ try {
     });
   await openApplication(sourceApplication);
   await expect(application.getByRole('status')).toContainText('reopened and checked');
+  await expect(failedHoverAttempt).toHaveCount(0);
   expect(await download('Save application')).toBe(sourceApplication);
   await choosePaint('Canvas', '#182E34');
+  await expect(application).toContainText(
+    'Showing the last checked application. Your current edits have not been checked.'
+  );
   const groundPaints = await application
     .locator('svg path[data-use="ground"]')
     .evaluateAll(paths => paths.map(path => path.getAttribute('fill')));
   expect(new Set(groundPaints).size).toBe(1);
-  expect(groundPaints[0]).toBe('#182E34');
+  expect(groundPaints[0]).toBe('#F4EFE6');
   await openApplication(sourceApplication);
   await expect(application.getByRole('status')).toContainText('reopened and checked');
   const badApplication = JSON.parse(sourceApplication);
@@ -568,7 +578,7 @@ try {
   await expect(application.getByRole('alert')).toContainText('changed source review');
   expect(await download('Save application')).toBe(sourceApplication);
   checks.push(
-    'Bad hover contrast remains visible and blocks export; saved applications replay exactly and a wrong-source file preserves existing work'
+    'Bad hover contrast remains visible as a failed attempt without replacing retained exports; saved applications replay exactly and a wrong-source file preserves existing work'
   );
 
   await application.getByLabel('Application colors', { exact: true }).selectOption('extension');
@@ -597,9 +607,10 @@ try {
   await choosePaint('Primary', '#182E34');
   await application.getByRole('button', { name: 'Check application', exact: true }).click();
   await expect(application.getByRole('status')).toContainText('needs changes');
-  await expect(
-    application.getByRole('button', { name: 'Save application', exact: true })
-  ).toHaveCount(0);
+  await expect(application.locator('.guideline-failed-attempt')).toContainText(
+    'Latest attempt needs changes'
+  );
+  expect(JSON.parse(await download('Save application'))).toEqual(extendedApplication);
   checks.push(
     'Reviewed new shades enter an actual brand layout through original construction replay; removing the required partner blocks delivery'
   );
@@ -632,15 +643,21 @@ try {
 
   await chooseGuidelineTask(page, 'extension');
   await extension.getByLabel('New shade 1 position', { exact: true }).fill('600');
-  await expect(extension.locator('[data-origin="teul-generated"]')).toHaveCount(0);
+  await expect(extension).toContainText(
+    'Showing the last generated scale. Your current edits have not been generated.'
+  );
   await extension.getByRole('button', { name: 'Preview extension', exact: true }).click();
   await expect(extension.getByRole('alert')).toContainText('reuse or replace a source slot');
+  await expect(extension).toContainText(
+    'Showing the last generated scale. Your current edits have not been generated.'
+  );
+  expect(JSON.parse(await download('Download extension proposal'))).toEqual(proposalAfter);
   await page.getByLabel('Include #126E78', { exact: true }).uncheck();
   await expect(extension).toHaveCount(0);
   await page.getByRole('button', { name: 'Apply my review', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('missing or excluded color');
   checks.push(
-    'Changing requested positions clears old proposals; replacing a source slot or excluding a rule anchor cannot apply silently'
+    'Changing requested positions warns while retaining the last generated scale; replacing a source slot or excluding a rule anchor cannot apply silently'
   );
 
   await importProject(richProjectJson);

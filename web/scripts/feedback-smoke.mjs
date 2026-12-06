@@ -1,16 +1,14 @@
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 const url = process.env.STUDIO_URL || 'http://127.0.0.1:5179';
 const evidence = path.resolve(
   process.env.STUDIO_EVIDENCE || '../release/teul-studio-feedback-verification'
 );
 await mkdir(evidence, { recursive: true });
-const browser = await chromium.launch({
-  headless: true,
-  ...(process.env.STUDIO_CHROME ? { executablePath: process.env.STUDIO_CHROME } : {}),
-});
+const browser = await launchStudioChromium();
 const checks = [];
 const failures = [];
 const pageErrors = [];

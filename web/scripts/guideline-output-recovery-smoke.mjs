@@ -1,8 +1,9 @@
 import { chooseGuidelineTask } from './guideline-task-navigation.mjs';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createServer } from 'vite';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 const server = await createServer({
   mode: 'guideline-proof',
   server: { host: '127.0.0.1', port: 0, watch: null, hmr: false },
@@ -12,7 +13,7 @@ const url = server.resolvedUrls.local[0],
   output = path.resolve('../release/guideline-output-recovery');
 await mkdir(output, { recursive: true });
 const runtime = `node${process.versions.node.split('.')[0]}`;
-const browser = await chromium.launch({ headless: true });
+const browser = await launchStudioChromium();
 const context = await browser.newContext({
   acceptDownloads: true,
   viewport: { width: 1440, height: 1100 },
@@ -73,7 +74,7 @@ try {
   const svg = await download(app, 'Download rest SVG');
   const json = await download(source, 'Save Figma project'),
     bundle = JSON.parse(json);
-  expect(bundle.schemaVersion).toBe('teul.guideline-workspace.v1');
+  expect(bundle.schemaVersion).toBe('teul.guideline-workspace.v12');
   expect(bundle.outputs.extension.preview.generatedBindings).toHaveLength(1);
   expect(bundle.outputs.application.exportable).toBe(true);
   await writeFile(path.join(output, `${runtime}-browser-project.json`), json);
@@ -123,30 +124,49 @@ try {
   await choose('Continue label', 'Dark');
   await app.getByRole('button', { name: 'Check application', exact: true }).click();
   await expect(app.getByRole('status')).toContainText('needs changes');
-  const failed = await download(source, 'Save Figma project');
-  expect(JSON.parse(failed).outputs.application.exportable).toBe(false);
-  await openFile(failed);
-  await chooseGuidelineTask(source, 'application');
-  await expect(app.getByText('Needs changes', { exact: true }).first()).toBeVisible();
-  await chooseGuidelineTask(source, 'application');
-  await expect(app.getByRole('button', { name: 'Save application', exact: true })).toHaveCount(0);
-  checks.push('Completed failed paint assessment restores visibly and remains nonexportable');
+  await expect(app.getByText('Latest attempt needs changes', { exact: true })).toBeVisible();
+  const retainedAfterFailed = await download(source, 'Save Figma project');
+  expect(JSON.parse(retainedAfterFailed).outputs.application.exportable).toBe(true);
+  expect(await download(app, 'Download rest SVG')).toBe(svg);
   await source.getByRole('button', { name: 'Apply Figma review', exact: true }).click();
   await expect(extension.locator('[data-origin="teul-generated"]')).toHaveCount(0);
   expect(JSON.parse(await download(source, 'Save Figma project')).schemaVersion).toBe(
     'teul.figma-project.v1'
   );
+  await chooseGuidelineTask(source, 'application');
+  for (const [label, color] of [
+    ['Canvas', 'Light'],
+    ['Continue label', 'Dark'],
+    ['View details link', 'Dark'],
+    ['Focus ring', 'Dark'],
+    ['Rest action', 'Dark'],
+  ])
+    await choose(label, color);
+  await app.getByRole('button', { name: 'Check application', exact: true }).click();
+  await expect(app.getByRole('status')).toContainText('needs changes');
+  const failed = await download(source, 'Save Figma project');
+  expect(JSON.parse(failed).outputs.application.exportable).toBe(false);
+  await openFile(failed);
+  await chooseGuidelineTask(source, 'application');
+  await expect(app.getByText('Needs changes', { exact: true }).first()).toBeVisible();
+  await expect(app.getByRole('button', { name: 'Save application', exact: true })).toHaveCount(0);
+  checks.push(
+    'Failed replacement retains the last checked application; a clean-state failed paint assessment restores visibly and remains nonexportable'
+  );
   await openFile(json);
   await chooseGuidelineTask(source, 'extension');
   await expect(extension.getByLabel('New shade 1 name', { exact: true })).toHaveValue('500');
   await extension.getByLabel('New shade 1 position', { exact: true }).fill('0.5');
+  await expect(extension).toContainText(
+    'Showing the last generated scale. Your current edits have not been generated.'
+  );
   await chooseGuidelineTask(source, 'application');
-  await expect(app.getByRole('button', { name: 'Save application', exact: true })).toHaveCount(0);
+  await expect(app.getByRole('button', { name: 'Save application', exact: true })).toBeEnabled();
   expect(JSON.parse(await download(source, 'Save Figma project')).schemaVersion).toBe(
-    'teul.figma-project.v1'
+    'teul.guideline-workspace.v12'
   );
   checks.push(
-    'Re-applying source review and editing extension controls invalidate visible and retained results'
+    'Re-applying source review clears retained results, while editing extension controls warns and retains the last generated scale'
   );
   const cancelled = await page.evaluate(async json => {
     const { createGuidelineProjectStore } = await import('/src/lib/guideline/projectStore.ts');

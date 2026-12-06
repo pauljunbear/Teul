@@ -1,5 +1,5 @@
 import { chooseGuidelineTask } from './guideline-task-navigation.mjs';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -10,6 +10,7 @@ import { SealedAssetStore } from '../../services/guideline-intake/dist/assets.js
 import { createIntakeHttpServer } from '../../services/guideline-intake/dist/http.js';
 import { createOpenAiInterpretationProcessor } from '../../services/guideline-intake/dist/openaiInterpretation.js';
 import { INTERPRETATION_VERSION } from '../../services/guideline-intake/dist/interpretation.js';
+import { launchStudioChromium } from './playwrightLaunch.mjs';
 
 // The complete browser -> HTTP -> durable job -> provider adapter path uses synthetic transport.
 // No provider credentials, live provider calls or deployment authentication are exercised here.
@@ -161,10 +162,7 @@ api = createIntakeHttpServer({
 service.start();
 let browser, page;
 try {
-  browser = await chromium.launch({
-    headless: true,
-    ...(process.env.STUDIO_CHROME ? { executablePath: process.env.STUDIO_CHROME } : {}),
-  });
+  browser = await launchStudioChromium();
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1100 },
     acceptDownloads: true,
