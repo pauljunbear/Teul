@@ -96,11 +96,10 @@ export default [
     },
   },
   {
-    // These three components intentionally synchronize draft, reset, tag, and
+    // These two components intentionally synchronize draft, reset, tag, and
     // focus state with external dialog inputs. Keep the exception narrow until
     // their lifecycle is redesigned around keyed component state.
     files: [
-      'src/components/ColorSystemGenericPlanReviewV2.tsx',
       'src/components/ColorSystemBuilder.tsx',
       'src/components/SaveGridModal.tsx',
     ],

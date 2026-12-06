@@ -336,11 +336,13 @@ export function ColorSystemGenericPlanReviewV2({
   const statusRef = React.useRef<HTMLDivElement>(null);
   const firstUnresolvedRef = React.useRef<HTMLSelectElement>(null);
 
-  React.useEffect(() => {
+  const [shownPlan, setShownPlan] = React.useState({ proposal, kind: state.kind });
+  if (shownPlan.proposal !== proposal || shownPlan.kind !== state.kind) {
+    setShownPlan({ proposal, kind: state.kind });
     setDecisions(initialDecisions(proposal));
     setRuleDecisions(new Map());
     setEditOpen(state.kind === 'ambiguous');
-  }, [proposal, state.kind]);
+  }
 
   const reviewable =
     state.kind === 'ready' || state.kind === 'partial' || state.kind === 'ambiguous';
