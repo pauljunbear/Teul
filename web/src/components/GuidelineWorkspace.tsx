@@ -594,9 +594,8 @@ function GuidelineWorkspaceContent() {
     <div className="guideline-workspace">
       <header className="guideline-heading">
         <div>
-          <span className="eyebrow">GUIDELINES</span>
           <h1>Start with your brand.</h1>
-          <p>Read a guideline, review its colors and rules, then explore what can come next.</p>
+          <p>Review colors and rules from a PDF, Figma library or website.</p>
         </div>
         <div className="guideline-file-actions">
           <label className="guideline-file">
@@ -635,12 +634,16 @@ function GuidelineWorkspaceContent() {
         </div>
       </header>
       <p className="guideline-muted">
-        Read selected PDF pages on your device, or connect a Figma library below. Website capture
-        and optional assisted review require a configured service; assistance also asks for your
-        consent. Saved captures work offline. Save on this device or download a project to keep the
-        evidence, your review and selected designs across sessions. Projects with confirmed page
-        values include the selected source crops; they do not embed the full PDF.
+        Teul reads selected PDF pages on your device. Website capture and assisted review need a
+        configured service. Assistance requires your consent.
       </p>
+      <details className="guideline-muted">
+        <summary>What gets saved?</summary>
+        <p>
+          Save on this device or download a project to keep your evidence, review and designs.
+          Confirmed page values include the selected crops only. Saved captures work offline.
+        </p>
+      </details>
       <GuidelineLocalProjects local={local} disabled={busy} />
       <GuidelineRecovery
         kind="pdf"

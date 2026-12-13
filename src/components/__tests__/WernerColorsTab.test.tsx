@@ -35,7 +35,11 @@ describe('WernerColorsTab transcription disclosure', () => {
       cloveBrown?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
-    expect(container.textContent).toContain('Source/display differences (1)');
+    const notes = container.querySelector<HTMLDetailsElement>('[data-teul-sheet] details')!;
+    expect(notes.open).toBe(false);
+    act(() => notes.querySelector('summary')!.click());
+    expect(notes.open).toBe(true);
+    expect(notes.textContent).toContain('Source/display differences (1)');
     expect(container.textContent).toContain(
       'Source: “Olive Brown, is ash grey mixed with a little blue, red, and chesnut brown.”'
     );

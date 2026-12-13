@@ -648,7 +648,9 @@ export const GridBuilderModal: React.FC<GridBuilderModalProps> = ({
               {field('Top', topMargin, setTopMargin)}
               {field('Bottom', bottomMargin, setBottomMargin)}
             </div>
-            <label style={{ display: 'block', marginTop: '8px', fontSize: typeScale.meta, color: muted }}>
+            <label
+              style={{ display: 'block', marginTop: '8px', fontSize: typeScale.meta, color: muted }}
+            >
               Units{' '}
               <select
                 value={advancedUnit}
@@ -658,7 +660,9 @@ export const GridBuilderModal: React.FC<GridBuilderModalProps> = ({
                 <option value="percent">Percent</option>
               </select>
             </label>
-            <label style={{ display: 'block', marginTop: '8px', fontSize: typeScale.meta, color: muted }}>
+            <label
+              style={{ display: 'block', marginTop: '8px', fontSize: typeScale.meta, color: muted }}
+            >
               <input
                 type="checkbox"
                 checked={useBindingMargins}
@@ -695,7 +699,14 @@ export const GridBuilderModal: React.FC<GridBuilderModalProps> = ({
                         )
                       )
                     )}
-                    <label style={{ display: 'grid', gap: '4px', fontSize: typeScale.meta, color: muted }}>
+                    <label
+                      style={{
+                        display: 'grid',
+                        gap: '4px',
+                        fontSize: typeScale.meta,
+                        color: muted,
+                      }}
+                    >
                       Axis
                       <select
                         value={group.axis}
@@ -713,7 +724,14 @@ export const GridBuilderModal: React.FC<GridBuilderModalProps> = ({
                         <option value="rows">Rows</option>
                       </select>
                     </label>
-                    <label style={{ display: 'grid', gap: '4px', fontSize: typeScale.meta, color: muted }}>
+                    <label
+                      style={{
+                        display: 'grid',
+                        gap: '4px',
+                        fontSize: typeScale.meta,
+                        color: muted,
+                      }}
+                    >
                       Units
                       <select
                         value={group.unit}
@@ -844,7 +862,14 @@ export const GridBuilderModal: React.FC<GridBuilderModalProps> = ({
                         )
                       )
                     )}
-                    <label style={{ display: 'grid', gap: '4px', fontSize: typeScale.meta, color: muted }}>
+                    <label
+                      style={{
+                        display: 'grid',
+                        gap: '4px',
+                        fontSize: typeScale.meta,
+                        color: muted,
+                      }}
+                    >
                       Axis
                       <select
                         value={subdivision.axis}
@@ -880,7 +905,14 @@ export const GridBuilderModal: React.FC<GridBuilderModalProps> = ({
                         )
                       )
                     )}
-                    <label style={{ display: 'grid', gap: '4px', fontSize: typeScale.meta, color: muted }}>
+                    <label
+                      style={{
+                        display: 'grid',
+                        gap: '4px',
+                        fontSize: typeScale.meta,
+                        color: muted,
+                      }}
+                    >
                       Units
                       <select
                         value={subdivision.unit}
@@ -1002,8 +1034,8 @@ export const GridBuilderModal: React.FC<GridBuilderModalProps> = ({
         <div style={{ marginTop: '12px', padding: '10px', borderRadius: '8px', background: panel }}>
           <div style={{ fontSize: typeScale.meta, color: muted, marginBottom: '7px' }}>
             {preview.error
-              ? preview.error
-              : `Fits ${targetDimensions ? 'selected target' : 'reference'} ${Math.round(preview.target.width)}×${Math.round(preview.target.height)} · ${preview.value?.construction.realization.kind}`}
+              ? 'Preview unavailable'
+              : `Fits ${targetDimensions ? 'selected target' : 'reference'} ${Math.round(preview.target.width)}×${Math.round(preview.target.height)} · ${preview.value?.construction.realization.kind.replace(/-/g, ' ')}`}
           </div>
           <div
             aria-label="Grid construction preview"
@@ -1062,7 +1094,10 @@ export const GridBuilderModal: React.FC<GridBuilderModalProps> = ({
         </div>
 
         {(error || preview.error) && (
-          <div role="alert" style={{ marginTop: '10px', color: tokens.no, fontSize: typeScale.meta }}>
+          <div
+            role="alert"
+            style={{ marginTop: '10px', color: tokens.no, fontSize: typeScale.meta }}
+          >
             {error ?? preview.error}
           </div>
         )}

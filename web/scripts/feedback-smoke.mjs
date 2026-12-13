@@ -18,7 +18,7 @@ const sourceValues = page =>
     .evaluateAll(inputs => inputs.map(input => input.value));
 const source = (page, index) =>
   page.getByRole('textbox', { name: `Source color ${index}`, exact: true });
-const generate = page => page.getByRole('button', { name: 'Generate system', exact: true });
+const generate = page => page.getByRole('button', { name: /^Generate (system|scales)$/ });
 const addColor = page => page.getByRole('button', { name: 'Add color', exact: true });
 const dialog = page => page.getByRole('dialog');
 

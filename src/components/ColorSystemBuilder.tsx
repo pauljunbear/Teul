@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { useState, useMemo, useCallback } from 'react';
+import { formatContrastValue } from '../lib/accessibility';
 import { generateColorScale } from '../lib/colorScale';
 import { copyToClipboard } from '../lib/clipboard';
 import { ColorScaleValidationSummary } from './ColorScaleValidationSummary';
@@ -11,11 +12,11 @@ import type {
   NormalizedDocumentColorProfile,
 } from '../types/messages';
 import {
-  findClosestRadixFamily,
+  type RadixColorFamily,
+  type RadixFamilyMatch,
   matchRadixFamily,
   getNeutralForAccent,
   RADIX_COLORS_VERSION,
-  RADIX_FAMILY_MATCH_METHOD,
   radixColors,
   neutralFamilies,
   type NeutralName,
@@ -72,8 +73,51 @@ interface ColorSystemBuilderProps {
   onClose: () => void;
   colors: { hex: string; name: string }[];
   combinationName: string;
+  library?: 'Wada' | 'Werner';
   isDark: boolean;
   documentColorProfile?: NormalizedDocumentColorProfile;
+}
+
+type Mode = 'light' | 'dark';
+interface ScaleSource {
+  key: string;
+  label: string;
+  name: string;
+  sourceHex: string;
+  match: RadixFamilyMatch;
+}
+
+function publishedScale(
+  family: RadixColorFamily,
+  role: string,
+  mode: Mode,
+  input?: string
+): ExportScale {
+  return {
+    name: family.displayName,
+    role,
+    method: 'Radix Colors',
+    profile: 'sRGB',
+    mode,
+    sourceVersion: RADIX_COLORS_VERSION,
+    sourceFamily: family.name,
+    ...(input ? { sourceInputHex: input } : {}),
+    steps: Object.entries(family[mode]).map(([step, hex]) => ({ step: Number(step), hex })),
+  };
+}
+
+function accentScale(source: ScaleSource, mode: Mode, radix: boolean): ExportScale {
+  if (radix) return publishedScale(source.match.family, source.label, mode, source.sourceHex);
+  const scale = generateColorScale(source.sourceHex, mode, source.name);
+  return {
+    name: source.name,
+    role: source.label,
+    steps: scale.steps.map(({ step, hex }) => ({ step, hex })),
+    profile: scale.profile,
+    method: scale.method,
+    mode,
+    validation: scale.validation,
+  };
 }
 
 const visuallyHidden: React.CSSProperties = {
@@ -157,6 +201,7 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
   onClose,
   colors,
   combinationName,
+  library,
   isDark,
   documentColorProfile = 'unknown',
 }) => {
@@ -178,9 +223,13 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
 
   // State
   const [scaleMethod, setScaleMethod] = useState<ScaleMethod>('custom');
+  const [compare, setCompare] = useState(false);
+  const [previewMode, setPreviewMode] = useState<Mode>('light');
+  const comparing = compare && scaleMethod !== 'wcag-constrained';
   const [neutralFamily, setNeutralFamily] = useState<NeutralName | 'auto'>('auto');
   const [detailLevel, setDetailLevel] = useState<OutputDetailLevel>('detailed');
   const [includeDarkMode, setIncludeDarkMode] = useState(true);
+  const visibleMode = includeDarkMode && previewMode === 'dark' ? 'dark' : 'light';
   const [createStyles, setCreateStyles] = useState(false);
   const [createVariables, setCreateVariables] = useState(true);
   const [collisionPolicy, setCollisionPolicy] = useState<'cancel' | 'update-local' | 'create-copy'>(
@@ -191,12 +240,10 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
   const [exportFormat, setExportFormat] = useState<'css' | 'tailwind' | 'json'>('css');
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [stage, setStage] = useState<GeneratorStage>(1);
-  const [creationComplete, setCreationComplete] = useState(false);
-  /** The receipt belongs to the visit to step 2 that produced it. */
-  const [receiptDismissed, setReceiptDismissed] = useState(false);
   const [operationResult, setOperationResult] = useState<ColorSystemOperationResultMessage | null>(
     null
   );
+  const creationComplete = operationResult?.success === true;
   const nextRequestIdRef = React.useRef(0);
   const systemNameError = getSystemNameError(systemName);
 
@@ -234,8 +281,6 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
         }
         setCollision(null);
         setSubmissionError(null);
-        setReceiptDismissed(false);
-        setCreationComplete(true);
         setOperationResult(message);
         updateWorkspace?.(current => {
           if (!current.generatorDraft) return current;
@@ -281,7 +326,6 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
   React.useEffect(() => {
     if (isOpen) {
       setSubmissionError(null);
-      setCreationComplete(false);
       setOperationResult(null);
     }
   }, [isOpen]);
@@ -385,17 +429,6 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
     workspaceContext,
   ]);
 
-  // Auto-suggested neutral based on primary color
-  const suggestedNeutral = useMemo(() => {
-    const primary = roleAssignments.find(r => r.role === 'primary' || r.roles?.includes('primary'));
-    if (primary) {
-      return getNeutralForAccent(primary.hex);
-    }
-    return 'gray';
-  }, [roleAssignments]);
-
-  const effectiveNeutral = neutralFamily === 'auto' ? suggestedNeutral : neutralFamily;
-
   // Get all colors assigned to a specific role (supports multi-select mode)
   const getColorsForRole = useCallback(
     (role: ColorRole): RoleAssignment[] => {
@@ -408,111 +441,44 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
     [multiSelectMode, roleAssignments]
   );
 
-  // Compute full scales for export
+  const sources = useMemo<ScaleSource[]>(
+    () =>
+      (['primary', 'secondary', 'tertiary', 'accent'] as const).flatMap(role =>
+        getColorsForRole(role).map(({ name, hex }, index) => ({
+          key: index ? role + (index + 1) : role,
+          label: role[0].toUpperCase() + role.slice(1) + (index ? ' ' + (index + 1) : ''),
+          name,
+          sourceHex: hex.toLowerCase(),
+          match: matchRadixFamily(hex),
+        }))
+      ),
+    [getColorsForRole]
+  );
+
+  const radix = scaleMethod === 'radix-match';
+  const primary = sources.find(source => source.key === 'primary');
+  const suggestedNeutral = !primary
+    ? 'gray'
+    : radix
+      ? primary.match.family.pairedNeutral
+      : getNeutralForAccent(primary.sourceHex);
+  const effectiveNeutral = neutralFamily === 'auto' ? suggestedNeutral : neutralFamily;
+
   const exportScales = useMemo(() => {
-    const primaries = getColorsForRole('primary');
-    const secondaries = getColorsForRole('secondary');
-    const tertiaries = getColorsForRole('tertiary');
-    const accents = getColorsForRole('accent');
-    const neutralScale = radixColors[effectiveNeutral];
-
-    const buildScale = (
-      assignment: RoleAssignment | undefined,
-      role: string,
-      mode: 'light' | 'dark'
-    ): ExportScale | undefined => {
-      if (!assignment) return undefined;
-      if (scaleMethod !== 'radix-match') {
-        const scale = generateColorScale(assignment.hex, mode, assignment.name);
-        return {
-          name: assignment.name,
-          role,
-          steps: scale.steps.map(s => ({ step: s.step, hex: s.hex })),
-          profile: scale.profile,
-          method: scale.method,
-          mode,
-          validation: scale.validation,
-        };
-      } else {
-        const family = findClosestRadixFamily(assignment.hex);
-        const radixScale = mode === 'light' ? family.light : family.dark;
-        return {
-          name: family.displayName,
-          role,
-          method: 'Radix Colors',
-          profile: 'sRGB',
-          mode,
-          sourceVersion: RADIX_COLORS_VERSION,
-          sourceFamily: family.name,
-          sourceInputHex: assignment.hex.toLowerCase(),
-          steps: Object.entries(radixScale).map(([step, hex]) => ({ step: parseInt(step), hex })),
-        };
-      }
+    const build = (mode: Mode) => {
+      const scales: ExportScales = {
+        neutral: publishedScale(radixColors[effectiveNeutral], 'Neutral', mode),
+      };
+      for (const source of sources) scales[source.key] = accentScale(source, mode, radix);
+      return scales;
     };
+    return { light: build('light'), dark: includeDarkMode ? build('dark') : undefined };
+  }, [sources, radix, effectiveNeutral, includeDarkMode]);
 
-    const light: ExportScales = {
-      neutral: {
-        name: effectiveNeutral.charAt(0).toUpperCase() + effectiveNeutral.slice(1),
-        role: 'Neutral',
-        profile: 'sRGB',
-        method: 'Radix Colors',
-        mode: 'light',
-        sourceVersion: RADIX_COLORS_VERSION,
-        sourceFamily: neutralScale.name,
-        steps: Object.entries(neutralScale.light).map(([step, hex]) => ({
-          step: parseInt(step),
-          hex,
-        })),
-      },
-    };
-
-    const addRoleScales = (
-      target: ExportScales,
-      assignments: RoleAssignment[],
-      key: ColorRole,
-      label: string,
-      mode: 'light' | 'dark'
-    ) => {
-      assignments.forEach((assignment, index) => {
-        const scale = buildScale(assignment, index === 0 ? label : `${label} ${index + 1}`, mode);
-        if (scale) {
-          target[index === 0 ? key : `${key}${index + 1}`] = scale;
-        }
-      });
-    };
-
-    addRoleScales(light, primaries, 'primary', 'Primary', 'light');
-    addRoleScales(light, secondaries, 'secondary', 'Secondary', 'light');
-    addRoleScales(light, tertiaries, 'tertiary', 'Tertiary', 'light');
-    addRoleScales(light, accents, 'accent', 'Accent', 'light');
-
-    const dark: ExportScales | undefined = includeDarkMode
-      ? {
-          neutral: {
-            name: effectiveNeutral.charAt(0).toUpperCase() + effectiveNeutral.slice(1),
-            role: 'Neutral',
-            profile: 'sRGB',
-            method: 'Radix Colors',
-            mode: 'dark',
-            sourceVersion: RADIX_COLORS_VERSION,
-            sourceFamily: neutralScale.name,
-            steps: Object.entries(neutralScale.dark).map(([step, hex]) => ({
-              step: parseInt(step),
-              hex,
-            })),
-          },
-        }
-      : undefined;
-
-    if (dark) {
-      addRoleScales(dark, primaries, 'primary', 'Primary', 'dark');
-      addRoleScales(dark, secondaries, 'secondary', 'Secondary', 'dark');
-      addRoleScales(dark, tertiaries, 'tertiary', 'Tertiary', 'dark');
-      addRoleScales(dark, accents, 'accent', 'Accent', 'dark');
-    }
-
-    return { light, dark };
-  }, [getColorsForRole, scaleMethod, effectiveNeutral, includeDarkMode]);
+  const alternatives = useMemo(
+    () => (comparing ? sources.map(source => accentScale(source, visibleMode, !radix)) : []),
+    [comparing, visibleMode, radix, sources]
+  );
 
   const semanticPolicy = useMemo(
     () =>
@@ -522,25 +488,28 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
     [exportScales, scaleMethod]
   );
 
-  const primaryRadixMatch = useMemo(() => {
-    if (scaleMethod !== 'radix-match') return null;
-    const primary = getColorsForRole('primary')[0];
-    if (!primary) return null;
-    const match = matchRadixFamily(primary.hex);
-    return {
-      inputHex: primary.hex.toUpperCase(),
-      familyName: match.family.displayName,
-      matchedMode: match.matchedMode,
-      matchedStep: match.matchedStep,
-      matchedHex: match.matchedHex.toUpperCase(),
-      deltaEOK: match.deltaEOK,
-    };
-  }, [getColorsForRole, scaleMethod]);
-
   // Generate export content
   const exportContent = useMemo(() => {
     const exportOptions = {
       scaleMethod,
+      historicalColors: library
+        ? sources.map(({ key, name, sourceHex, match }) => ({
+            role: key,
+            library,
+            name,
+            hex: sourceHex,
+            ...(radix
+              ? {
+                  nearestAccent: {
+                    family: match.family.name,
+                    mode: match.matchedMode,
+                    step: match.matchedStep,
+                    hex: match.matchedHex,
+                  },
+                }
+              : {}),
+          }))
+        : undefined,
       semanticPolicy: semanticPolicy?.valid ? semanticPolicy : undefined,
     };
     try {
@@ -557,7 +526,16 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
     } catch (error) {
       return error instanceof Error ? error.message : 'Export unavailable';
     }
-  }, [exportFormat, exportScales, scaleMethod, semanticPolicy, systemName]);
+  }, [
+    exportFormat,
+    exportScales,
+    scaleMethod,
+    semanticPolicy,
+    systemName,
+    library,
+    sources,
+    radix,
+  ]);
 
   // Handle role assignment
   const assignRole = (colorHex: string, role: ColorRole | null) => {
@@ -649,6 +627,7 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
 
     const requestId = `color-system-${Date.now()}-${++nextRequestIdRef.current}`;
     setSubmissionError(null);
+    setOperationResult(null);
     submittedRef.current = { name: systemName, variables: createVariables, styles: createStyles };
     colorSystemOperation.submit({
       type: 'generate-color-system',
@@ -711,11 +690,11 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
   const semanticPolicyValid = scaleMethod !== 'wcag-constrained' || semanticPolicy?.valid === true;
   const canGenerate = generatedScalesValid && semanticPolicyValid;
   const canSubmit = canGenerate && srgbMutationSupported && !systemNameError && !isSubmitting;
-  const hasPrimary = getColorsForRole('primary').length > 0;
+  const hasPrimary = !!primary;
   const generationErrorMessage = !generatedScalesValid
     ? 'Generated scale fails structural or required contrast validation. Choose Exact Radix sRGB Solid or another source color.'
     : !srgbMutationSupported
-      ? 'On-canvas creation requires a confirmed sRGB Figma document because Teul Generated and Exact Radix values are sRGB. Export remains available.'
+      ? 'Creation requires sRGB. Export remains available.'
       : 'The declared WCAG 2.2 semantic-token policy has failing pairings. Choose another source color or Exact Radix sRGB Solid.';
   const generatedValidationItems = generatedOutputScales.flatMap(scale =>
     scale?.validation && scale.mode
@@ -726,10 +705,11 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
   const step: 1 | 2 = stage === 3 ? 2 : 1;
   /** Leaving step 2 ends the last receipt: the next create is a new one. */
   const backToShape = () => {
-    setReceiptDismissed(true);
+    setOperationResult(null);
     setStage(1);
   };
-  const showReceipt = creationComplete && !receiptDismissed;
+  const showReceipt = creationComplete && !isSubmitting;
+  const refused = visibleCollision && visibleCollision.kind !== 'session';
   // With the receipt still showing, the same-name notice only explains the next step.
   const justCreated = showReceipt && visibleCollision?.kind === 'session';
   const resolveCollision = (policy: 'update-local' | 'create-copy') => {
@@ -747,64 +727,49 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
     color: theme.text,
     backgroundColor: theme.sheetBg,
   };
-  const methodSentence =
-    scaleMethod === 'custom'
-      ? 'Preserve your source colors and report tested guarantees'
-      : scaleMethod === 'radix-match'
-        ? `Teul match: ${RADIX_FAMILY_MATCH_METHOD}; source @radix-ui/colors v${RADIX_COLORS_VERSION}`
-        : srgbMutationSupported
-          ? 'Derive sRGB semantic tokens and block output unless every declared pairing passes'
-          : 'Requires a confirmed sRGB Figma document';
-  const previewExplanation =
-    scaleMethod === 'radix-match'
-      ? `Exact unmodified Radix sRGB solid values v${RADIX_COLORS_VERSION}; Delta E OK selects the family containing the nearest published light or dark step`
-      : scaleMethod === 'wcag-constrained'
-        ? 'Teul-generated candidate scales plus a blocking WCAG 2.2 semantic-token policy'
-        : 'Teul-generated scale; only the reported pairings and structural guarantees have been tested';
-
-  // One row per included source color (in role order) plus the neutral family.
-  const scaleRows = (
-    [
-      ['primary', 'Primary'],
-      ['secondary', 'Secondary'],
-      ['tertiary', 'Tertiary'],
-      ['accent', 'Accent'],
-    ] as const
-  ).flatMap(([role, label]) =>
-    getColorsForRole(role).map((assignment, index) => {
-      const key = index === 0 ? role : `${role}${index + 1}`;
-      return {
-        key,
-        label: index === 0 ? label : `${label} ${index + 1}`,
-        name: assignment.name,
-        sourceHex: assignment.hex.toLowerCase(),
-        light: exportScales.light[key],
-        dark: exportScales.dark?.[key],
-      };
-    })
+  const methodSentence = radix
+    ? 'Uses published Radix colors. Step 9 may change.'
+    : scaleMethod === 'custom'
+      ? 'Keeps your colors at step 9.'
+      : srgbMutationSupported
+        ? 'Blocks output unless all listed contrast checks pass.'
+        : 'Requires a confirmed sRGB Figma document';
+  const scaleRows = [
+    ...sources.map(source => ({
+      ...source,
+      light: exportScales.light[source.key],
+      dark: exportScales.dark?.[source.key],
+    })),
+    {
+      key: 'neutral',
+      label: 'Neutral',
+      name: exportScales.light.neutral.name,
+      sourceHex: '',
+      match: undefined,
+      light: exportScales.light.neutral,
+      dark: exportScales.dark?.neutral,
+    },
+  ];
+  const sharedFamilies = new Set(
+    sources
+      .filter((row, index) =>
+        sources.some((other, i) => i < index && row.match.family.name === other.match.family.name)
+      )
+      .map(row => row.match.family.displayName)
   );
-  scaleRows.push({
-    key: 'neutral',
-    label: 'Neutral',
-    name: exportScales.light.neutral.name,
-    sourceHex: '',
-    light: exportScales.light.neutral,
-    dark: exportScales.dark?.neutral,
-  });
 
-  const contrastChecks = generatedValidationItems.flatMap(item => item.validation.contrast);
-  const passingChecks = contrastChecks.filter(check => check.pass).length;
+  const warnings =
+    scaleMethod === 'custom'
+      ? generatedValidationItems.flatMap(({ name, mode, validation }) =>
+          validation.contrast.filter(check => !check.pass).map(check => ({ name, mode, ...check }))
+        )
+      : [];
   const semanticPairings = semanticPolicy
     ? Object.values(semanticPolicy.modes).flatMap(mode => mode?.pairings ?? [])
     : [];
-  const semanticPassing = semanticPairings.filter(pairing => pairing.pass).length;
-  const validationLine =
-    scaleMethod === 'radix-match'
-      ? `Exact Radix sRGB Solid v${RADIX_COLORS_VERSION} values, published and not regenerated`
-      : scaleMethod === 'wcag-constrained' && semanticPolicy
-        ? `${semanticPassing} of ${semanticPairings.length} declared token pairings pass`
-        : `${generatedScalesValid ? 'Structure validated' : 'Generation blocked'} · ${passingChecks} of ${contrastChecks.length} tested pairings pass`;
-  const validationOk = canGenerate;
+  const validationLine = semanticPolicy
+    ? `${semanticPairings.filter(pairing => pairing.pass).length} pairs passed`
+    : `${scaleRows.length} scales · ${includeDarkMode ? 'Light and dark' : 'Light only'}`;
 
   const roleOptions: Array<{ value: ColorRole | 'none'; label: string }> = [
     { value: 'primary', label: 'Primary' },
@@ -814,11 +779,28 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
     { value: 'none', label: 'Not included' },
   ];
 
+  const colorChip = (hex: string) => (
+    <i
+      aria-hidden="true"
+      style={{
+        display: 'inline-block',
+        flexShrink: 0,
+        width: 16,
+        height: 16,
+        borderRadius: 4,
+        background: hex,
+        boxShadow: 'inset 0 0 0 1px #0002',
+      }}
+    />
+  );
+
   const scaleStrip = (
     scale: ExportScale | undefined,
     sourceHex: string,
     dark: boolean,
-    label: string
+    label: string,
+    match?: RadixFamilyMatch,
+    alternate = false
   ) =>
     scale ? (
       <div
@@ -839,21 +821,28 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
       >
         {scale.steps.map(s => {
           const isSource = sourceHex !== '' && s.hex.toLowerCase() === sourceHex;
+          const nearest =
+            scale.method === 'Radix Colors' &&
+            match?.matchedMode === scale.mode &&
+            match?.matchedStep === s.step;
           return (
             <i
               key={s.step}
-              title={`Step ${s.step}: ${s.hex}${isSource ? ' (your color)' : ''}`}
+              data-teul-match-step={nearest ? '' : undefined}
+              title={`Step ${s.step}: ${s.hex}${isSource ? ' (your color)' : nearest ? ' (nearest)' : ''}`}
               data-teul-source-step={isSource ? '' : undefined}
               style={{
                 display: 'block',
-                height: dark ? '16px' : '22px',
+                height: alternate ? (dark ? 10 : 16) : dark ? 16 : 22,
                 borderRadius: '3px',
                 backgroundColor: s.hex,
                 boxShadow: isSource
                   ? `0 0 0 2px ${dark ? '#111111' : theme.bg}, 0 0 0 3px ${dark ? '#ffffff' : theme.text}`
-                  : dark
-                    ? 'none'
-                    : 'inset 0 0 0 1px rgba(0,0,0,0.05)',
+                  : nearest
+                    ? 'inset 0 0 0 1px #000, inset 0 0 0 2px #fff'
+                    : dark
+                      ? 'none'
+                      : 'inset 0 0 0 1px rgba(0,0,0,0.05)',
               }}
             />
           );
@@ -870,7 +859,7 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
     borderBottom: `1px solid ${theme.border}`,
   };
   const lineText = (title: string, detail?: React.ReactNode) => (
-    <span style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
+    <span style={{ display: 'flex', flexDirection: 'column', flex: '1 1 130px', minWidth: 0 }}>
       <span style={{ fontWeight: 500, color: theme.text }}>{title}</span>
       {detail && (
         <span style={{ color: theme.textMuted, fontSize: typeScale.meta, lineHeight: 1.4 }}>
@@ -971,7 +960,7 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
             style={{
               ...inputStyle(theme),
               flex: 1,
-              border: `1px solid ${systemNameError ? theme.no : 'transparent'}`,
+              border: `1px solid ${systemNameError ? theme.no : theme.border}`,
               backgroundColor: 'transparent',
               fontSize: typeScale.emphasis,
               fontWeight: 600,
@@ -1040,7 +1029,7 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
               aria-label="Color roles"
               style={{
                 display: 'grid',
-                gridTemplateColumns: `repeat(${Math.min(4, Math.max(roleAssignments.length, 2))}, minmax(0, 1fr))`,
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(108px, 100%), 1fr))',
                 gap: '8px',
               }}
             >
@@ -1057,10 +1046,6 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
                     data-teul-role-card={activeRoles[0] ?? 'none'}
                     style={{
                       minWidth: 0,
-                      padding: '8px',
-                      border: `1px ${isUnassigned ? 'dashed' : 'solid'} ${theme.border}`,
-                      borderRadius: '10px',
-                      backgroundColor: theme.cardBg,
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '4px',
@@ -1070,7 +1055,7 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
                       aria-hidden="true"
                       style={{
                         display: 'block',
-                        height: '40px',
+                        height: '48px',
                         borderRadius: '6px',
                         backgroundColor: assignment.hex,
                         marginBottom: '2px',
@@ -1160,88 +1145,35 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
                 );
               })}
             </div>
-            <p style={{ ...mutedParagraph, marginTop: '6px', color: theme.textMuted }}>
-              {multiSelectMode
-                ? 'Click roles to toggle. Multiple colors can share the same role.'
-                : 'Each role can only be assigned to one color.'}{' '}
-              Unassigned colors will not be included in the output.
-            </p>
-
-            <SectionLabel
-              isDark={isDark}
-              aside={
-                scaleMethod === 'radix-match'
-                  ? 'Published values; your color is not inserted'
-                  : 'Your color stays at step 9'
-              }
-            >
-              Scales, light and dark
-            </SectionLabel>
-            {!hasPrimary && (
-              <Notice isDark={isDark} tone="neutral" style={{ marginBottom: '8px' }}>
-                Choose a primary color to preview the scales.
-              </Notice>
+            {roleAssignments.some(a => (multiSelectMode ? !a.roles?.length : !a.role)) && (
+              <p style={{ ...mutedParagraph, marginTop: 6 }}>
+                Unassigned colors won’t be included.
+              </p>
             )}
-            <div style={{ display: 'grid', gap: '8px' }}>
-              {hasPrimary &&
-                scaleRows.map(row => (
-                  <div
-                    key={row.key}
-                    data-teul-scale-row={row.key}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '72px minmax(0, 1fr)',
-                      gap: '4px 8px',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <span
-                      title={row.name}
-                      style={{
-                        color: theme.textMuted,
-                        fontSize: typeScale.meta,
-                        lineHeight: 1.25,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      }}
-                    >
-                      {row.label}
-                    </span>
-                    {scaleStrip(row.light, row.sourceHex, false, row.label)}
-                    {includeDarkMode && (
-                      <>
-                        <span />
-                        {scaleStrip(row.dark, row.sourceHex, true, row.label)}
-                      </>
-                    )}
-                  </div>
-                ))}
+            <div style={{ marginTop: 16 }}>
+              <Segmented<ScaleMethod>
+                label="Scale generation method"
+                isDark={isDark}
+                wide
+                value={scaleMethod}
+                onChange={method => {
+                  if (method !== 'wcag-constrained' || srgbMutationSupported)
+                    setScaleMethod(method);
+                }}
+                options={[
+                  { value: 'custom', label: 'Teul generated', title: 'Teul Generated' },
+                  { value: 'radix-match', label: 'Exact Radix', title: 'Exact Radix sRGB Solid' },
+                  {
+                    value: 'wcag-constrained',
+                    label: 'WCAG tokens',
+                    disabled: !srgbMutationSupported,
+                    title: srgbMutationSupported
+                      ? 'WCAG-Constrained Tokens: create sRGB semantic tokens with blocking pair tests'
+                      : 'WCAG-Constrained Tokens: requires a confirmed sRGB Figma document',
+                  },
+                ]}
+              />
             </div>
-
-            <SectionLabel isDark={isDark} id="scale-generation-method-label">
-              Method
-            </SectionLabel>
-            <Segmented<ScaleMethod>
-              label="Scale generation method"
-              isDark={isDark}
-              wide
-              value={scaleMethod}
-              onChange={method => {
-                if (method !== 'wcag-constrained' || srgbMutationSupported) setScaleMethod(method);
-              }}
-              options={[
-                { value: 'custom', label: 'Teul generated', title: 'Teul Generated' },
-                { value: 'radix-match', label: 'Exact Radix', title: 'Exact Radix sRGB Solid' },
-                {
-                  value: 'wcag-constrained',
-                  label: 'WCAG tokens',
-                  disabled: !srgbMutationSupported,
-                  title: srgbMutationSupported
-                    ? 'WCAG-Constrained Tokens: create sRGB semantic tokens with blocking pair tests'
-                    : 'WCAG-Constrained Tokens: requires a confirmed sRGB Figma document',
-                },
-              ]}
-            />
             <p
               style={{ ...mutedParagraph, marginTop: '6px', color: theme.textMuted }}
               data-teul-method-sentence=""
@@ -1257,17 +1189,132 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
                 reported).
               </p>
             )}
-            {primaryRadixMatch && (
-              <p role="status" style={{ ...mutedParagraph, marginTop: '6px' }}>
-                Primary input {primaryRadixMatch.inputHex} selects{' '}
-                <strong style={{ color: theme.text }}>{primaryRadixMatch.familyName}</strong>. Exact
-                Radix {primaryRadixMatch.matchedMode} step {primaryRadixMatch.matchedStep} at{' '}
-                {primaryRadixMatch.matchedHex} is nearest by Delta E OK (
-                {primaryRadixMatch.deltaEOK.toFixed(4)}); the input color is not inserted into the
-                exact Radix scale.
-              </p>
+            {!hasPrimary ? (
+              <Notice isDark={isDark} tone="neutral" style={{ marginTop: 12 }}>
+                Choose a primary color to continue.
+              </Notice>
+            ) : (
+              <>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    margin: '16px 0 12px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <strong style={{ marginRight: 'auto', fontWeight: 600 }}>Preview</strong>
+                  {includeDarkMode && (
+                    <Segmented<Mode>
+                      label="Scale preview"
+                      isDark={isDark}
+                      value={visibleMode}
+                      onChange={setPreviewMode}
+                      options={[
+                        { value: 'light', label: 'Light' },
+                        { value: 'dark', label: 'Dark' },
+                      ]}
+                    />
+                  )}
+                  {scaleMethod !== 'wcag-constrained' && (
+                    <button
+                      type="button"
+                      style={buttonStyle(theme, comparing ? 'primary' : 'secondary')}
+                      aria-pressed={comparing}
+                      onClick={() => setCompare(!compare)}
+                    >
+                      Compare
+                    </button>
+                  )}
+                </div>
+                {comparing && (
+                  <p style={{ ...mutedParagraph, marginBottom: 10 }}>
+                    {radix ? 'Exact Radix' : 'Teul generated'} is selected for export and creation.
+                  </p>
+                )}
+                <div style={{ display: 'grid', gap: comparing ? 14 : 10 }}>
+                  {scaleRows.map(({ key, label, sourceHex, match, ...row }, index) => {
+                    const dark = visibleMode === 'dark';
+                    const showMatch = (radix || comparing) && match;
+                    const activeName = radix && match ? match.family.displayName : 'Teul';
+                    const activeLabel = radix && match ? 'Radix ' + activeName : activeName;
+                    return (
+                      <div
+                        key={key}
+                        data-teul-scale-row={key}
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: '72px minmax(0,1fr)',
+                          gap: '5px 8px',
+                          alignItems: 'center',
+                          fontSize: typeScale.meta,
+                          color: theme.textMuted,
+                        }}
+                      >
+                        {showMatch && (
+                          <>
+                            <span>{label}</span>
+                            <div
+                              style={{
+                                display: 'flex',
+                                gap: 6,
+                                alignItems: 'center',
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              {colorChip(sourceHex)}
+                              <span style={{ color: theme.text, overflowWrap: 'anywhere' }}>
+                                {row.name}
+                              </span>
+                              →{colorChip(match.family[visibleMode][9])}
+                              <span>
+                                {match.family.displayName} 9 ·{' '}
+                                {match.family[visibleMode][9].toUpperCase()}
+                              </span>
+                            </div>
+                          </>
+                        )}
+                        <span style={{ color: comparing ? theme.text : undefined }}>
+                          {showMatch ? activeName : label}
+                        </span>
+                        {scaleStrip(
+                          row[visibleMode],
+                          sourceHex,
+                          dark,
+                          match ? label + ' ' + activeLabel : label + ' ' + row.name,
+                          match
+                        )}
+                        {comparing && match && (
+                          <>
+                            <span>{radix ? 'Teul' : match.family.displayName}</span>
+                            {scaleStrip(
+                              alternatives[index],
+                              sourceHex,
+                              dark,
+                              label + (radix ? ' Teul' : ' Radix ' + match.family.displayName),
+                              match,
+                              true
+                            )}
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
-
+            {hasPrimary &&
+              (radix || comparing) &&
+              Array.from(sharedFamilies, family => (
+                <Notice key={family} isDark={isDark} tone="warn" style={{ marginTop: 8 }}>
+                  {sources
+                    .filter(s => s.match.family.displayName === family)
+                    .map(s => s.label)
+                    .join(' and ')}{' '}
+                  share the {family} scale. Choose Teul generated to keep their original colors.
+                </Notice>
+              ))}
             <div
               style={{
                 display: 'flex',
@@ -1279,7 +1326,7 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
               }}
             >
               <label style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                Neutral
+                Radix neutral
                 <select
                   aria-label="Neutral family"
                   value={neutralFamily}
@@ -1320,13 +1367,26 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
                   isDark={isDark}
                   first
                   dataAttr={{ 'data-teul-validation': '' }}
-                  summary={
-                    <span style={{ color: validationOk ? theme.ok : theme.no }}>
-                      {validationLine}
-                    </span>
-                  }
+                  summary={radix || comparing ? 'Scale details' : 'Contrast checks'}
                 >
-                  <p style={{ margin: '0 0 6px' }}>{previewExplanation}</p>
+                  {(radix || comparing) && (
+                    <>
+                      <p style={{ marginTop: 0 }}>
+                        {library && `${library} colors are digital approximations. `}
+                        Radix v{RADIX_COLORS_VERSION} values stay unchanged. Teul searches 25 accent
+                        families in light and dark. Smaller ΔE OK means a closer match.
+                      </p>
+                      {sources.map(({ key, name, sourceHex, match }) => (
+                        <p key={key} data-teul-match-details={key}>
+                          {name} {sourceHex.toUpperCase()} · Nearest {match.family.displayName}{' '}
+                          {match.matchedMode} {match.matchedStep} {match.matchedHex.toUpperCase()} ·
+                          ΔE OK {match.deltaEOK.toFixed(4)} · {visibleMode} fill at 9{' '}
+                          {match.family[visibleMode][9].toUpperCase()}
+                        </p>
+                      ))}
+                    </>
+                  )}
+                  {!radix && <p>Only the pairs listed below have been tested.</p>}
                   {scaleMethod !== 'radix-match' && generatedValidationItems.length > 0 && (
                     <ColorScaleValidationSummary items={generatedValidationItems} isDark={isDark} />
                   )}
@@ -1354,9 +1414,9 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
                   Created “{operationResult?.outputName ?? systemName}”
                 </h3>
                 {operationResult && (
-                  <p style={{ margin: '4px 0 0', color: theme.ok, fontSize: typeScale.meta }}>
+                  <Disclosure first isDark={isDark} summary="Creation details">
                     {receiptSummary(operationResult)}
-                  </p>
+                  </Disclosure>
                 )}
                 {operationResult?.warnings?.map(warning => (
                   <p
@@ -1366,107 +1426,114 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
                     {warning}
                   </p>
                 ))}
-                <p style={{ margin: '6px 0 0', color: theme.textMuted, fontSize: typeScale.meta }}>
-                  The output is selected on the canvas. Go back to adjust the draft, or create
-                  another system.
-                </p>
               </div>
             )}
 
-            <div
-              role="img"
-              aria-label="Light scales that will be created"
-              style={{ display: 'grid', gap: '2px', borderRadius: '8px', overflow: 'hidden' }}
-            >
-              {scaleRows.map(row => (
-                <div
-                  key={row.key}
-                  style={{ display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))' }}
-                >
-                  {row.light?.steps.map(s => (
-                    <i
-                      key={s.step}
-                      style={{ display: 'block', height: '14px', backgroundColor: s.hex }}
-                    />
-                  ))}
-                </div>
-              ))}
+            <SectionLabel isDark={isDark}>
+              {radix ? 'Exact Radix' : scaleMethod === 'custom' ? 'Teul generated' : 'WCAG tokens'}
+            </SectionLabel>
+            <div style={{ display: 'flex', gap: 12 }}>
+              {(['light', 'dark'] as const).map(mode => {
+                if (mode === 'dark' && !includeDarkMode) return null;
+                const label = mode === 'light' ? 'Light' : 'Dark';
+                return (
+                  <div
+                    key={mode}
+                    role="img"
+                    aria-label={`${label} scales`}
+                    style={{ flex: 1, minWidth: 0 }}
+                  >
+                    <div style={{ display: 'grid', gap: 2, borderRadius: 6, overflow: 'hidden' }}>
+                      {scaleRows.map(row => (
+                        <div
+                          key={row.key}
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(12,minmax(0,1fr))',
+                          }}
+                        >
+                          {row[mode]?.steps.map(s => (
+                            <i
+                              key={s.step}
+                              style={{ display: 'block', height: 13, backgroundColor: s.hex }}
+                            />
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                    <div style={{ fontSize: typeScale.meta, color: theme.textMuted, marginTop: 5 }}>
+                      {label}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
-            <SectionLabel
-              isDark={isDark}
-              aside={
-                <span
-                  data-teul-profile-status=""
-                  style={{ color: profileOk ? theme.ok : theme.warnText }}
-                >
-                  {documentProfileLabel} document
-                </span>
-              }
-            >
-              What will be created
-            </SectionLabel>
-            {!profileOk && (
-              <Notice isDark={isDark} tone="warn" role="status" style={{ marginBottom: '6px' }}>
-                The Figma document profile is {documentProfileLabel}. Generated and bundled hex
-                values remain sRGB. On-canvas frames, variables, and styles are blocked because
-                Figma would reinterpret those numeric channels in this document profile; export
-                remains available.
-              </Notice>
-            )}
+            <SectionLabel isDark={isDark}>Figma output</SectionLabel>
+
             <label style={{ ...lineRow, cursor: 'pointer' }}>
               <input
                 type="checkbox"
                 checked={createVariables}
-                onChange={event => setCreateVariables(event.target.checked)}
+                onChange={event => {
+                  setOperationResult(null);
+                  setCollision(null);
+                  setCreateVariables(event.target.checked);
+                }}
                 style={checkboxStyle}
               />
-              {lineText(
-                'Create Figma Variables',
-                `A native color collection with ${includeDarkMode ? 'light and dark modes' : 'a light mode'}`
-              )}
+              {lineText('Create Figma Variables')}
             </label>
             <label style={{ ...lineRow, cursor: 'pointer' }}>
               <input
                 type="checkbox"
                 checked={createStyles}
-                onChange={e => setCreateStyles(e.target.checked)}
+                onChange={e => {
+                  setOperationResult(null);
+                  setCollision(null);
+                  setCreateStyles(e.target.checked);
+                }}
                 style={checkboxStyle}
               />
-              {lineText('Create Figma Color Styles', 'Add colors to your Figma styles library')}
+              {lineText('Create Figma Color Styles')}
             </label>
             <div style={{ ...lineRow, flexWrap: 'wrap' }}>
               {lineText(
-                'A color-system frame on this page',
+                'Frame on this page',
                 detailLevels.find(level => level.id === detailLevel)?.desc
               )}
               <Segmented<OutputDetailLevel>
                 label="Output detail level"
                 isDark={isDark}
                 value={detailLevel}
-                onChange={setDetailLevel}
+                onChange={level => {
+                  setOperationResult(null);
+                  setDetailLevel(level);
+                }}
                 options={detailLevels.map(level => ({ value: level.id, label: level.label }))}
               />
             </div>
-            <div style={lineRow}>
-              {lineText('If this output already exists')}
-              <select
-                id="color-system-collision-policy"
-                aria-label="Existing local output"
-                value={collisionPolicy}
-                onChange={event => {
-                  setSubmissionError(null);
-                  setCollisionPolicy(
-                    event.target.value as 'cancel' | 'update-local' | 'create-copy'
-                  );
-                }}
-                style={{ ...selectStyle(theme), maxWidth: '58%' }}
-              >
-                <option value="cancel">Cancel — make no changes</option>
-                <option value="update-local">Update local — Teul-owned resources only</option>
-                <option value="create-copy">Create copy — use a new output name</option>
-              </select>
-            </div>
+            {!visibleCollision && !showReceipt && (
+              <div style={{ ...lineRow, flexWrap: 'wrap' }}>
+                {lineText('If this output already exists')}
+                <select
+                  id="color-system-collision-policy"
+                  aria-label="Existing local output"
+                  value={collisionPolicy}
+                  onChange={event => {
+                    setSubmissionError(null);
+                    setCollisionPolicy(
+                      event.target.value as 'cancel' | 'update-local' | 'create-copy'
+                    );
+                  }}
+                  style={{ ...selectStyle(theme), flex: '1 1 274px', maxWidth: '100%' }}
+                >
+                  <option value="cancel">Cancel — make no changes</option>
+                  <option value="update-local">Update local — Teul-owned resources only</option>
+                  <option value="create-copy">Create copy — use a new output name</option>
+                </select>
+              </div>
+            )}
             {visibleCollision && (
               <div
                 ref={collisionRef}
@@ -1553,19 +1620,21 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
                   {createVariables ? 'Create' : 'Do not create'} a native Figma variable collection;{' '}
                   {createStyles ? 'create' : 'do not create'} local color styles.
                 </li>
-                <li>
-                  If matching local output exists:{' '}
-                  {collisionPolicy === 'cancel'
-                    ? 'cancel without changing the file'
-                    : collisionPolicy === 'update-local'
-                      ? 'update only resources previously created by Teul'
-                      : 'create a collision-free copy'}
-                  .
-                </li>
+                {!visibleCollision && (
+                  <li>
+                    If matching local output exists:{' '}
+                    {collisionPolicy === 'cancel'
+                      ? 'cancel without changing the file'
+                      : collisionPolicy === 'update-local'
+                        ? 'update only resources previously created by Teul'
+                        : 'create a collision-free copy'}
+                    .
+                  </li>
+                )}
               </ul>
             </Disclosure>
 
-            <SectionLabel isDark={isDark}>Or take it as code</SectionLabel>
+            <SectionLabel isDark={isDark}>Export</SectionLabel>
             <div
               role="group"
               aria-label="Export code format"
@@ -1656,41 +1725,65 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
           flexWrap: 'wrap',
         }}
       >
-        <span
-          style={{
-            flex: 1,
-            minWidth: 0,
-            color: hasPrimary ? (validationOk ? theme.ok : theme.no) : theme.textMuted,
-            fontSize: typeScale.meta,
-          }}
-        >
-          {hasPrimary ? validationLine : 'Choose a primary color to continue.'}
-        </span>
-        <button
-          type="button"
-          onClick={() => {
-            if (step === 1) setStage(3);
-            else handleGenerate();
-          }}
-          disabled={!primaryEnabled}
-          aria-busy={isSubmitting}
-          aria-describedby={
-            systemNameError && step === 1
-              ? 'color-system-name-error'
-              : errorText
-                ? 'color-system-generation-error'
-                : undefined
-          }
-          style={buttonStyle(theme, 'primary')}
-        >
-          {step === 1
-            ? 'Continue'
-            : isSubmitting
-              ? 'Creating…'
-              : showReceipt
-                ? 'Create another'
-                : 'Create in Figma'}
-        </button>
+        <div style={{ flex: 1, minWidth: 0, fontSize: typeScale.meta, color: theme.textMuted }}>
+          {hasPrimary &&
+            !errorText &&
+            (warnings.length ? (
+              <details key={step} data-teul-advisories="">
+                <summary
+                  className="teul-summary"
+                  style={{ color: theme.warnText, cursor: 'pointer', padding: '8px 0' }}
+                >
+                  {warnings.length === 1
+                    ? '1 pair needs more contrast'
+                    : `${warnings.length} pairs need more contrast`}
+                </summary>
+                <div style={{ maxHeight: '24vh', overflowY: 'auto', lineHeight: 1.5 }}>
+                  {warnings.map(check => (
+                    <div
+                      key={`${check.name}-${check.mode}-${check.foregroundStep}-${check.backgroundStep}`}
+                    >
+                      <strong>
+                        {check.name} · {check.mode}
+                      </strong>{' '}
+                      · Step {check.foregroundStep} on {check.backgroundStep} is{' '}
+                      {formatContrastValue(check.ratio)}:1. Aim for {check.minimumRatio}:1.
+                    </div>
+                  ))}
+                </div>
+              </details>
+            ) : (
+              <span role="status">{validationLine}</span>
+            ))}
+        </div>
+        {(!refused || step === 1) && (
+          <button
+            type="button"
+            onClick={() => {
+              if (step === 1) setStage(3);
+              else if (showReceipt) onClose();
+              else handleGenerate();
+            }}
+            disabled={!primaryEnabled}
+            aria-busy={isSubmitting}
+            aria-describedby={
+              systemNameError && step === 1
+                ? 'color-system-name-error'
+                : errorText
+                  ? 'color-system-generation-error'
+                  : undefined
+            }
+            style={buttonStyle(theme, 'primary')}
+          >
+            {step === 1
+              ? 'Continue'
+              : isSubmitting
+                ? 'Creating…'
+                : showReceipt
+                  ? 'Done'
+                  : 'Create in Figma'}
+          </button>
+        )}
         {submissionError && (
           <span
             id="color-system-submission-error"
@@ -1706,11 +1799,13 @@ export const ColorSystemBuilder: React.FC<ColorSystemBuilderProps> = ({
             role="alert"
             style={{
               width: '100%',
-              color: theme.textMuted,
+              color: theme.warnText,
               fontSize: typeScale.meta,
               lineHeight: 1.45,
             }}
           >
+            {!profileOk && <span data-teul-profile-status="">{documentProfileLabel} document</span>}
+            {!profileOk && '. '}
             {errorText}
           </span>
         )}

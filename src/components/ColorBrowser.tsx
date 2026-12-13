@@ -61,7 +61,7 @@ export const ColorBrowseFrame: React.FC<{
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 86px), 1fr))',
             gap: '6px',
             alignContent: 'start',
           }}
@@ -105,15 +105,15 @@ export const EmptyGrid: React.FC<{ isDark: boolean }> = ({ isDark }) => (
   </div>
 );
 
-/** Swatch, name and hex/RGB at the top of a color's detail sheet. */
+/** Swatch, name and copyable hex at the top of a color's detail sheet. */
 export const ColorSheetHeader: React.FC<{
   isDark: boolean;
   name: string;
   hex: string;
-  rgb: readonly number[];
+  onCopy: () => void;
   eyebrow?: string;
   headingId: string;
-}> = ({ isDark, name, hex, rgb, eyebrow, headingId }) => {
+}> = ({ isDark, name, hex, onCopy, eyebrow, headingId }) => {
   const theme = themeFor(isDark);
   return (
     <div style={{ display: 'flex', gap: '12px', alignItems: 'center', paddingRight: '36px' }}>
@@ -147,41 +147,51 @@ export const ColorSheetHeader: React.FC<{
         >
           {name}
         </h3>
-        <p
+        <button
+          type="button"
+          className="teul-hover"
+          aria-label="Copy hex"
+          title="Copy hex"
+          onClick={onCopy}
           style={{
-            margin: '2px 0 0',
+            ...buttonStyle(theme, 'ghost', { height: 28 }),
+            padding: '0 4px',
+            marginLeft: -4,
             color: theme.textMuted,
-            fontSize: typeScale.meta,
-            fontVariantNumeric: 'tabular-nums',
+            ...monoStyle,
           }}
         >
-          {hex.toUpperCase()} · RGB {rgb.join(' ')}
-        </p>
+          {hex.toUpperCase()} <Copy size={13} />
+        </button>
       </div>
     </div>
   );
 };
 
-/** Use as fill (primary), Build system, Stroke, Style, Copy. */
+/** Use as fill (primary), Build system, Stroke and Style. */
 export const ColorSheetActions: React.FC<{
   isDark: boolean;
   onFill: () => void;
   onBuild: () => void;
   onStroke: () => void;
   onStyle: () => void;
-  onCopy: () => void;
-}> = ({ isDark, onFill, onBuild, onStroke, onStyle, onCopy }) => {
+}> = ({ isDark, onFill, onBuild, onStroke, onStyle }) => {
   const theme = themeFor(isDark);
   return (
-    <div style={{ display: 'flex', gap: '6px', marginTop: '12px' }}>
+    <div style={{ display: 'flex', gap: '6px', marginTop: '12px', flexWrap: 'wrap' }}>
       <button
         type="button"
         onClick={onFill}
-        style={{ ...buttonStyle(theme, 'primary', { grow: true }), minWidth: 0 }}
+        style={{ ...buttonStyle(theme, 'primary'), minWidth: 0 }}
       >
         <PaintBucket size={14} /> Use as fill
       </button>
-      <button type="button" onClick={onBuild} className="teul-hover" style={buttonStyle(theme)}>
+      <button
+        type="button"
+        onClick={onBuild}
+        className="teul-hover"
+        style={buttonStyle(theme, 'secondary', { grow: true })}
+      >
         <MagicWand size={14} /> Build system
       </button>
       <button
@@ -190,7 +200,7 @@ export const ColorSheetActions: React.FC<{
         aria-label="Use as stroke"
         title="Use as stroke"
         className="teul-hover"
-        style={buttonStyle(theme)}
+        style={buttonStyle(theme, 'ghost')}
       >
         <PencilSimple size={14} /> Stroke
       </button>
@@ -200,19 +210,9 @@ export const ColorSheetActions: React.FC<{
         aria-label="Create style"
         title="Create style"
         className="teul-hover"
-        style={buttonStyle(theme)}
+        style={buttonStyle(theme, 'ghost')}
       >
         <Swatches size={14} /> Style
-      </button>
-      <button
-        type="button"
-        onClick={onCopy}
-        aria-label="Copy hex"
-        title="Copy hex"
-        className="teul-hover"
-        style={buttonStyle(theme)}
-      >
-        <Copy size={14} /> Copy
       </button>
     </div>
   );

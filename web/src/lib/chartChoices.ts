@@ -18,18 +18,11 @@ export interface ChartChoices {
   dark: ChartChoice[];
 }
 
+const chartFamilies = (system: StudioSystem) =>
+  system.families.map(({ id, sourceHex, light, dark }) => ({ id, sourceHex, light, dark }));
+
 const scaleHash = (system: StudioSystem) =>
-  deterministicContentHash(
-    canonicalJson({
-      id: system.id,
-      families: system.families.map(({ id, sourceHex, light, dark }) => ({
-        id,
-        sourceHex,
-        light,
-        dark,
-      })),
-    })
-  );
+  deterministicContentHash(canonicalJson({ id: system.id, families: chartFamilies(system) }));
 
 export function createChartChoices(system: StudioSystem): ChartChoices {
   const choices = (mode: ChartMode) =>
@@ -94,6 +87,23 @@ export function chartChoicesMatch(system: StudioSystem, choices: unknown): choic
     choices.light.length === system.families.length &&
     system.families.every((family, i) => choices.light[i].familyId === family.id)
   );
+}
+
+export function restoreChartChoices(
+  system: StudioSystem,
+  choices: unknown,
+  previous?: StudioSystem | null
+): ChartChoices | undefined {
+  if (!chartChoicesMatch(previous ?? system, choices)) return;
+  if (!previous) return choices;
+  if (
+    previous.method !== system.method ||
+    previous.radixFamily !== system.radixFamily ||
+    previous.sourceColors.join(',') !== system.sourceColors.join(',') ||
+    canonicalJson(chartFamilies(previous)) !== canonicalJson(chartFamilies(system))
+  )
+    return;
+  return { ...choices, scaleHash: scaleHash(system) };
 }
 
 export function chooseChartStep(

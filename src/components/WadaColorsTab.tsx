@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { useState, useMemo, useCallback } from 'react';
 import { DownloadSimple, ArrowsClockwise, MagicWand } from './TeulIcons';
+import { formatContrastValue } from '../lib/accessibility';
 import { getContrastRatio } from '../lib/utils';
 import { copyToClipboard } from '../lib/clipboard';
 import { themeFor, type as typeScale } from '../lib/theme';
@@ -461,6 +462,7 @@ export const WadaColorsTab: React.FC<WadaColorsTabProps> = ({
   if (showColorSystem) {
     return (
       <ColorSystemBuilder
+        library="Wada"
         isOpen
         onClose={() => setShowColorSystem(false)}
         colors={colorSystemColors}
@@ -544,10 +546,11 @@ export const WadaColorsTab: React.FC<WadaColorsTabProps> = ({
                       key={c.hex}
                       type="button"
                       onClick={() => copyToClipboard(c.hex, c.hex)}
+                      className="teul-hover"
                       title={`${c.name} - Click to copy`}
                       aria-label={`Copy ${c.name} ${c.hex}`}
                       style={{
-                        width: '48px',
+                        flex: 1,
                         height: '48px',
                         borderRadius: '8px',
                         border: 0,
@@ -563,70 +566,72 @@ export const WadaColorsTab: React.FC<WadaColorsTabProps> = ({
                   ))}
                 </div>
 
-                <div
-                  style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' }}
-                >
-                  {combo.colors.map(c => {
-                    const ratio = getCachedContrastRatio(selectedColor.rgb, c.rgb);
-                    const passes = ratio >= 4.5;
-                    const large = ratio >= 3;
-                    return (
-                      <ContrastTooltip key={c.hex} ratio={ratio} isDark={isDark}>
-                        <span
-                          tabIndex={0}
-                          aria-label={`${selectedColor.name} with ${c.name}: ${ratio.toFixed(1)}:1, ${contrastLevel(ratio).level}`}
-                          style={{
-                            display: 'inline-block',
-                            fontSize: typeScale.meta,
-                            fontWeight: 600,
-                            padding: '3px 8px',
-                            borderRadius: '6px',
-                            border: `1px solid ${theme.border}`,
-                            color: passes ? theme.ok : large ? theme.warnText : theme.textMuted,
-                            cursor: 'help',
-                            fontVariantNumeric: 'tabular-nums',
-                          }}
-                        >
-                          {ratio.toFixed(1)}:1
-                        </span>
-                      </ContrastTooltip>
-                    );
-                  })}
-                </div>
+                <Disclosure isDark={isDark} summary="Contrast and gradients">
+                  <div
+                    style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' }}
+                  >
+                    {combo.colors.map(c => {
+                      const ratio = getCachedContrastRatio(selectedColor.rgb, c.rgb);
+                      const passes = ratio >= 4.5;
+                      const large = ratio >= 3;
+                      return (
+                        <ContrastTooltip key={c.hex} ratio={ratio} isDark={isDark}>
+                          <span
+                            tabIndex={0}
+                            aria-label={`${selectedColor.name} with ${c.name}: ${formatContrastValue(ratio, 1)}:1, ${contrastLevel(ratio).level}`}
+                            style={{
+                              display: 'inline-block',
+                              fontSize: typeScale.meta,
+                              fontWeight: 600,
+                              padding: '3px 8px',
+                              borderRadius: '6px',
+                              border: `1px solid ${theme.border}`,
+                              color: passes ? theme.ok : large ? theme.warnText : theme.textMuted,
+                              cursor: 'help',
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            {formatContrastValue(ratio, 1)}:1
+                          </span>
+                        </ContrastTooltip>
+                      );
+                    })}
+                  </div>
 
-                <div
-                  role="group"
-                  aria-label={`Apply set ${idx + 1} as a gradient`}
-                  style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px' }}
-                >
-                  {['LINEAR', 'RADIAL', 'ANGULAR', 'DIAMOND'].map(type => (
-                    <button
-                      key={type}
-                      type="button"
-                      title={`Apply a ${type.toLowerCase()} gradient`}
-                      onClick={() =>
-                        parent.postMessage(
-                          {
-                            pluginMessage: {
-                              type: 'apply-gradient',
-                              requestId: createRequestId('gradient'),
-                              gradientType: type,
-                              colors: [selectedColor, ...combo.colors].map(co => ({
-                                hex: co.hex,
-                                name: co.name,
-                              })),
+                  <div
+                    role="group"
+                    aria-label={`Apply set ${idx + 1} as a gradient`}
+                    style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}
+                  >
+                    {['LINEAR', 'RADIAL', 'ANGULAR', 'DIAMOND'].map(type => (
+                      <button
+                        key={type}
+                        type="button"
+                        title={`Apply a ${type.toLowerCase()} gradient`}
+                        onClick={() =>
+                          parent.postMessage(
+                            {
+                              pluginMessage: {
+                                type: 'apply-gradient',
+                                requestId: createRequestId('gradient'),
+                                gradientType: type,
+                                colors: [selectedColor, ...combo.colors].map(co => ({
+                                  hex: co.hex,
+                                  name: co.name,
+                                })),
+                              },
                             },
-                          },
-                          '*'
-                        )
-                      }
-                      className="teul-hover"
-                      style={buttonStyle(theme, 'secondary', { height: 28 })}
-                    >
-                      {type.slice(0, 3)}
-                    </button>
-                  ))}
-                </div>
+                            '*'
+                          )
+                        }
+                        className="teul-hover"
+                        style={buttonStyle(theme, 'secondary', { height: 28 })}
+                      >
+                        {type[0] + type.slice(1).toLowerCase()}
+                      </button>
+                    ))}
+                  </div>
+                </Disclosure>
               </section>
             ))}
           </div>
@@ -648,7 +653,7 @@ export const WadaColorsTab: React.FC<WadaColorsTabProps> = ({
         isDark={isDark}
         name={selectedColor.name}
         hex={selectedColor.hex}
-        rgb={selectedColor.rgb}
+        onCopy={() => copyToClipboard(selectedColor.hex, selectedColor.hex)}
         headingId="wada-detail-title"
       />
       <ColorSheetActions
@@ -657,19 +662,34 @@ export const WadaColorsTab: React.FC<WadaColorsTabProps> = ({
         onBuild={() => beginColorSystem([selectedColor], `${selectedColor.name} Palette`)}
         onStroke={() => handleApplyStroke(selectedColor)}
         onStyle={() => handleCreateStyle(selectedColor)}
-        onCopy={() => copyToClipboard(selectedColor.hex, selectedColor.hex)}
       />
       <SectionLabel
         isDark={isDark}
-        aside={combinations.length > 0 ? 'Choose one to build a system from it' : undefined}
+        style={{ alignItems: 'center', margin: '12px 0 6px' }}
+        aside={
+          <button
+            type="button"
+            onClick={() => setShowCombinations(true)}
+            className="teul-hover"
+            style={{
+              ...buttonStyle(theme, 'ghost', { height: 28 }),
+              padding: '0 4px',
+              fontSize: typeScale.meta,
+            }}
+          >
+            {combinations.length === 1
+              ? 'View pairing'
+              : `View all ${combinations.length} pairings`}
+          </button>
+        }
       >
-        In {combinations.length} of Wada’s combinations
+        Build from a pairing
       </SectionLabel>
       <div
         className="teul-noscrollbar"
         role="group"
         aria-label={`${selectedColor.name} documented pairings`}
-        style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '2px' }}
+        style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '12px' }}
       >
         {combinations.map((combo, index) => (
           <ComboCard
@@ -685,16 +705,6 @@ export const WadaColorsTab: React.FC<WadaColorsTabProps> = ({
             }
           />
         ))}
-      </div>
-      <div style={{ display: 'flex', margin: '10px 0 4px' }}>
-        <button
-          type="button"
-          onClick={() => setShowCombinations(true)}
-          className="teul-hover"
-          style={buttonStyle(theme, 'secondary', { height: 28 })}
-        >
-          View all {combinations.length} pairings
-        </button>
       </div>
       <Disclosure isDark={isDark} summary="Values">
         <ColorValues

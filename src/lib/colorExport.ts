@@ -45,6 +45,13 @@ interface ExactRadixExportMetadata {
 }
 
 export interface ColorExportOptions {
+  historicalColors?: Array<{
+    role: string;
+    library: 'Wada' | 'Werner';
+    name: string;
+    hex: string;
+    nearestAccent?: { family: string; mode: 'light' | 'dark'; step: number; hex: string };
+  }>;
   scaleMethod?: 'custom' | 'radix-match' | 'wcag-constrained';
   /**
    * Constrained semantic output is intentionally opt-in. The policy generator
@@ -67,6 +74,7 @@ interface ExportScaleData {
 }
 
 interface ExportJSONData {
+  historicalColors?: ColorExportOptions['historicalColors'];
   name: string;
   generatedAt: string;
   generator: string;
@@ -543,6 +551,7 @@ export function exportAsJSON(
     name: systemName,
     generatedAt: new Date().toISOString(),
     generator: 'Teul',
+    historicalColors: options?.historicalColors,
     light: buildScaleObject(scales),
   };
 

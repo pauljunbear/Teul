@@ -229,10 +229,6 @@ export default function ProductSystemView({
       </div>
       <div className="section-heading">
         <h2>Choose a direction</h2>
-        <span>
-          {result.directions.length} complete{' '}
-          {result.directions.length === 1 ? 'direction' : 'directions'}
-        </span>
       </div>
       <div className="product-directions" aria-label="Product directions">
         {result.directions.map(direction => (
@@ -268,13 +264,12 @@ export default function ProductSystemView({
               {direction.label}
               {selected.id === direction.id && <Check size={14} />}
             </strong>
-            <p>{direction.description}</p>
+            <span className="sr-only">{direction.description}</span>
           </button>
         ))}
       </div>
       <div className="section-heading">
         <h2>See it in use</h2>
-        <span>Try hover, press, and keyboard focus</span>
       </div>
       <div className="product-preview-grid">
         <ApplicationCanvas direction={selected} mode="light" />
@@ -282,15 +277,14 @@ export default function ProductSystemView({
       </div>
       <div className="product-proof">
         <Check size={15} />
-        <span>{selected.requiredPairs} required color-pair checks pass across both modes.</span>
+        <span>Contrast checks passed in light and dark modes. Review in your product.</span>
       </div>
-      <p className="fine-print">
-        Buttons, links, and selected controls include rest, hover, pressed, focus, and disabled
-        states. Disabled controls are shown separately; color checks do not certify a finished
-        product.
-      </p>
       <details className="product-inspection">
         <summary>Inspect interaction states and contrast</summary>
+        <p className="fine-print">
+          {selected.requiredPairs} required color pairs passed. Try hover, press and keyboard focus
+          in the preview. Disabled controls appear separately.
+        </p>
         {(['light', 'dark'] as const).map(mode => (
           <section
             key={mode}
@@ -390,6 +384,9 @@ export default function ProductSystemView({
       </div>
       <details className="source-details">
         <summary>Sources and scope</summary>
+        <p>
+          {selected.label} · {selected.description}
+        </p>
         <p>
           Every supplied color remains in the recipe. Teul generates scale steps around the chosen
           accent and tests complete applications. Other source colors remain companions for further

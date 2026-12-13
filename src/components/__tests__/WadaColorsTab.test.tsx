@@ -42,15 +42,20 @@ describe('WadaColorsTab studio flow', () => {
     const sheet = container.querySelector<HTMLElement>('[data-teul-sheet]');
     expect(sheet?.getAttribute('aria-label')).toBe('Corinthian Pink details');
     expect(corinthianPink?.getAttribute('aria-current')).toBe('true');
-    // The sheet overlays the grid: the grid keeps every tile and its five columns.
+    // The sheet overlays the grid: the grid keeps every tile and its responsive columns.
     expect(grid.querySelectorAll('[role="button"]').length).toBe(tilesBefore);
-    expect((grid.firstElementChild as HTMLElement).style.gridTemplateColumns).toBe(
-      'repeat(5, minmax(0, 1fr))'
+    expect((grid.firstElementChild as HTMLElement).style.gridTemplateColumns).toContain(
+      'auto-fill'
     );
     expect(sheet?.style.position).toBe('absolute');
     expect(container.querySelector('[aria-label="Open Slate Color, #34454c"]')).not.toBeNull();
-    expect(sheet?.textContent).toContain('#F8B6BA · RGB 248 182 186');
-    expect(sheet?.textContent).toContain('In 12 of Wada’s combinations');
+    expect(buttons().some(b => b.textContent?.trim() === '#F8B6BA')).toBe(true);
+    expect(sheet?.textContent).toContain('View all 12 pairings');
+    const values = sheet!.querySelector('details')!;
+    expect(values.open).toBe(false);
+    act(() => values.querySelector('summary')!.click());
+    expect(values.open).toBe(true);
+    expect(values.textContent).toContain('248, 182, 186');
     expect(sheet?.querySelectorAll('[data-teul-combo-size]')).toHaveLength(12);
     // CMYK and Lab stay reachable in Values, with the swatch label's WCAG statement.
     expect(sheet?.textContent).toContain('CMYK');
@@ -104,7 +109,11 @@ describe('WadaColorsTab studio flow', () => {
 
     expect(container.textContent).toContain('12 combinations');
     expect(container.textContent).toContain('Set 12');
-    expect(buttons().filter(button => button.textContent?.trim() === 'LIN')).toHaveLength(12);
+    const gradients = container.querySelector('details')!;
+    expect(gradients.open).toBe(false);
+    act(() => gradients.querySelector('summary')!.click());
+    expect(gradients.open).toBe(true);
+    expect(buttons().filter(button => button.textContent?.trim() === 'Linear')).toHaveLength(12);
 
     const systemButton = buttons().find(button => button.textContent?.trim() === 'System');
     act(() => systemButton?.click());

@@ -165,7 +165,7 @@ describe('ColorSystemBuilder submission', () => {
     sendOperationResult(request.requestId, true);
     expect(onClose).not.toHaveBeenCalled();
     expect(container.textContent).toContain('Created “Test System”');
-    expect(findButton('Create another')).toBeDefined();
+    expect(findButton('Done')).toBeDefined();
   });
 
   it('re-enables submission after a correlated failure acknowledgement', () => {
@@ -199,7 +199,7 @@ describe('ColorSystemBuilder submission', () => {
   });
 
   it('uses the selected collision policy and renders the backend output report', () => {
-    renderModal('Test System');
+    renderModal('Policy System');
     advanceToReview();
     const policy = container.querySelector<HTMLSelectElement>('#color-system-collision-policy')!;
     act(() => {
@@ -236,16 +236,18 @@ describe('ColorSystemBuilder submission', () => {
 
     const sentence = () => container.querySelector('[data-teul-method-sentence]')?.textContent;
     expect(findExactButton('Teul generated')?.getAttribute('aria-pressed')).toBe('true');
-    expect(sentence()).toBe('Preserve your source colors and report tested guarantees');
+    expect(sentence()).toBe('Keeps your colors at step 9.');
 
     act(() => findExactButton('Exact Radix')?.click());
     expect(findExactButton('Exact Radix')?.title).toBe('Exact Radix sRGB Solid');
-    expect(sentence()).toContain('Delta E OK nearest exact published sRGB solid-scale step');
-    expect(sentence()).toContain('source @radix-ui/colors v3.0.0');
+    expect(sentence()).toContain('Step 9 may change.');
+    expect(container.querySelector('[data-teul-validation]')?.textContent).toContain(
+      '25 accent families'
+    );
 
     act(() => findExactButton('WCAG tokens')?.click());
     expect(findExactButton('WCAG tokens')?.title).toContain('WCAG-Constrained Tokens');
-    expect(sentence()).toContain('block output unless every declared pairing passes');
+    expect(sentence()).toContain('Blocks output unless all listed contrast checks pass');
   });
 
   it('blocks every on-canvas sRGB color-system mutation outside a confirmed sRGB document', () => {
@@ -258,7 +260,7 @@ describe('ColorSystemBuilder submission', () => {
 
     act(() => findExactButton('Exact Radix')?.click());
     act(() => findButton('Continue')?.click());
-    expect(container.textContent).toContain('frames, variables, and styles are blocked');
+    expect(container.textContent).toContain('Creation requires sRGB');
     expect(container.querySelector('[data-teul-profile-status]')?.textContent).toBe(
       'Display P3 document'
     );
@@ -269,16 +271,197 @@ describe('ColorSystemBuilder submission', () => {
     expect(postMessage).not.toHaveBeenCalled();
   });
 
+  it('opens missed contrast targets on either step without changing the draft', () => {
+    act(() =>
+      root.render(
+        <ColorSystemBuilder
+          colors={[{ hex: '#f8b6ba', name: 'Corinthian Pink' }]}
+          isOpen
+          onClose={onClose}
+          isDark={false}
+          combinationName="Pair check"
+          documentColorProfile="srgb"
+        />
+      )
+    );
+    for (const stage of [1, 2]) {
+      const details = container.querySelector<HTMLDetailsElement>('[data-teul-advisories]')!;
+      expect(details.open).toBe(false);
+      act(() => details.querySelector('summary')!.click());
+      expect(details.open).toBe(true);
+      expect(details.textContent).toMatch(/Corinthian Pink · light · Step 9 on 1 .*Aim for 3:1/);
+      if (stage === 1) act(() => findExactButton('Continue')!.click());
+    }
+    expect(container.querySelectorAll('[role="img"]')).toHaveLength(2);
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it('compares both scales without changing the submitted method or the source', () => {
+    const input = [
+      { hex: '#bb7125', name: 'Raw Sienna' },
+      { hex: '#6b7140', name: 'Olive Green' },
+    ];
+    act(() =>
+      root.render(
+        <ColorSystemBuilder
+          colors={input}
+          isOpen
+          onClose={onClose}
+          isDark={false}
+          combinationName="Wada study"
+          documentColorProfile="srgb"
+        />
+      )
+    );
+    const row = (key: string) => container.querySelector(`[data-teul-scale-row="${key}"]`)!;
+    act(() => findExactButton('Compare')!.click());
+    expect(row('primary').textContent).toContain('Raw Sienna');
+    const details = container.querySelector<HTMLDetailsElement>('[data-teul-validation]')!;
+    expect(details.open).toBe(false);
+    expect(row('primary').textContent).not.toContain('ΔE');
+    expect(row('primary').textContent).toContain('#FFC53D');
+    act(() => details.querySelector('summary')!.click());
+    expect(details.open).toBe(true);
+    const meta = (key: string) =>
+      details.querySelector(`[data-teul-match-details="${key}"]`)!.textContent;
+    expect(meta('primary')).toContain('#BB7125');
+    expect(row('primary').textContent).toContain('Amber');
+    expect(meta('primary')).toContain('light 11');
+    expect(meta('primary')).toContain('#AB6400');
+    expect(row('secondary').textContent).toContain('Lime');
+    expect(meta('secondary')).toContain('dark 8');
+    expect(row('primary').querySelectorAll('[role="img"] > i')).toHaveLength(24);
+    act(() => findExactButton('Dark')!.click());
+    expect(
+      row('secondary').querySelector('[data-teul-match-step]')?.getAttribute('title')
+    ).toContain('#577538');
+    expect(findExactButton('Teul generated')?.getAttribute('aria-pressed')).toBe('true');
+    act(() => findButton('Continue')!.click());
+    act(() => findButton('Create in Figma')!.click());
+    const payload = postMessage.mock.calls[0][0].pluginMessage;
+    expect(payload.scales.scaleMethod).toBe('custom');
+    expect(payload.scales.scales.light.primary.steps[8].hex).toBe('#bb7125');
+    expect(payload.scales.scales.dark.secondary.steps[8].hex).toBe('#6b7140');
+    expect(payload.scales.scales.light.primary.sourceFamily).toBeUndefined();
+  });
+
+  it('leads with the selected scale and keeps the dark reference separate from light-only Werner output', () => {
+    act(() =>
+      root.render(
+        <ColorSystemBuilder
+          isOpen
+          colors={[{ name: 'Prussian Blue', hex: '#1d1c48' }]}
+          library="Werner"
+          combinationName="Werner study"
+          isDark
+          onClose={onClose}
+          documentColorProfile="srgb"
+        />
+      )
+    );
+    const firstScale = () =>
+      container
+        .querySelector('[data-teul-scale-row="primary"] [role="img"]')
+        ?.getAttribute('aria-label');
+    act(() => findExactButton('Compare')!.click());
+    act(() => findExactButton('Dark')!.click());
+    expect(firstScale()).toContain('Teul dark');
+    act(() => findExactButton('Exact Radix')!.click());
+    expect(firstScale()).toContain('Radix Iris dark');
+    const neutral = container.querySelector('[data-teul-scale-row="neutral"]')!;
+    expect(neutral.querySelectorAll('[role="img"]')).toHaveLength(1);
+    expect(neutral.querySelector('[role="img"]')?.getAttribute('aria-label')).toContain('dark');
+    const darkToggle = Array.from(container.querySelectorAll('label'))
+      .find(l => l.textContent?.includes('Include dark mode'))!
+      .querySelector('input')!;
+    act(() => darkToggle.click());
+    expect(firstScale()).toContain('Radix Iris light');
+    act(() => findButton('Continue')!.click());
+    act(() => findExactButton('JSON')!.click());
+    const result = JSON.parse(container.querySelector('[data-teul-export-preview]')!.textContent!);
+    expect(result.historicalColors).toEqual([
+      {
+        library: 'Werner',
+        name: 'Prussian Blue',
+        role: 'primary',
+        hex: '#1d1c48',
+        nearestAccent: { family: 'iris', mode: 'dark', step: 3, hex: '#202248' },
+      },
+    ]);
+    expect(result.dark).toBeUndefined();
+    expect(result.light.primary.colors['800']).toBe('#5b5bd6');
+    expect(Object.keys(result.light.primary.colors)).toHaveLength(12);
+    act(() => findButton('Create in Figma')!.click());
+    const request = postMessage.mock.calls[0][0].pluginMessage;
+    expect(request.scales.scales.dark).toBeUndefined();
+    expect(request.scales.scales.light.primary.steps[8].hex).toBe('#5b5bd6');
+  });
+
+  it('warns about shared Radix families and drops the warning with the excluded role', () => {
+    const input = [
+      { hex: '#e0b3b6', name: 'Cameo Pink' },
+      { hex: '#f27291', name: 'Spinel Red' },
+    ];
+    act(() =>
+      root.render(
+        <ColorSystemBuilder
+          colors={input}
+          isOpen
+          onClose={onClose}
+          isDark
+          combinationName="Wada"
+          documentColorProfile="srgb"
+        />
+      )
+    );
+    act(() => findExactButton('Exact Radix')!.click());
+    expect(container.textContent).toContain('share the Ruby scale');
+    const select = container.querySelector<HTMLSelectElement>(
+      '[aria-label="Role for Spinel Red"]'
+    )!;
+    act(() => {
+      select.value = 'none';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(container.textContent).not.toContain('share the Ruby scale');
+  });
+
+  it('uses the closest accent family for the automatic neutral and respects manual choices', () => {
+    act(() =>
+      root.render(
+        <ColorSystemBuilder
+          colors={[{ hex: '#34454c', name: 'Slate Color' }]}
+          isOpen
+          onClose={onClose}
+          isDark
+          combinationName="Study"
+          documentColorProfile="srgb"
+        />
+      )
+    );
+    const neutral = container.querySelector<HTMLSelectElement>('[aria-label="Neutral family"]')!;
+    expect(neutral.options[0].textContent).toBe('Auto (slate)');
+    act(() => findExactButton('Exact Radix')!.click());
+    expect(neutral.options[0].textContent).toBe('Auto (sand)');
+    act(() => {
+      neutral.value = 'gray';
+      neutral.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    act(() => findExactButton('Compare')!.click());
+    act(() => findButton('Continue')!.click());
+    act(() => findButton('Create in Figma')!.click());
+    expect(
+      postMessage.mock.calls[0][0].pluginMessage.scales.scales.light.neutral.sourceFamily
+    ).toBe('gray');
+  });
+
   it('posts exact Radix source metadata instead of inserting the input color into the scale', () => {
     renderModal('Test System');
 
     act(() => findExactButton('Exact Radix')?.click());
-    expect(container.textContent).toMatch(
-      /Exact Radix (light|dark) step \d+ at #[0-9A-F]{6} is nearest by Delta E OK \([0-9.]+\)/
-    );
-    expect(container.textContent).toContain(
-      'the input color is not inserted into the exact Radix scale'
-    );
+    expect(container.textContent).toMatch(/Nearest \w+ (light|dark) \d+ #[0-9A-F]{6}/);
+    expect(container.textContent).toMatch(/ΔE OK [0-9.]+/);
+    expect(container.textContent).toContain('Radix v3.0.0 values stay unchanged');
 
     act(() => findButton('Continue')?.click());
     act(() => findButton('Create in Figma')?.click());
@@ -366,19 +549,30 @@ describe('ColorSystemBuilder submission', () => {
       row.getAttribute('data-teul-scale-row')
     );
     expect(rows).toEqual(['primary', 'secondary', 'tertiary', 'accent', 'neutral']);
-    // Light and dark strips per row, each of 12 real engine steps.
+    // Preview one mode at a time without changing the export.
     const primaryRow = () => container.querySelector('[data-teul-scale-row="primary"]')!;
-    expect(primaryRow().querySelectorAll('[role="img"]')).toHaveLength(2);
-    expect(primaryRow().querySelectorAll('[role="img"] > i')).toHaveLength(24);
+    expect(primaryRow().querySelectorAll('[role="img"]')).toHaveLength(1);
+    expect(primaryRow().querySelectorAll('[role="img"] > i')).toHaveLength(12);
+    expect(primaryRow().querySelector('[role="img"]')?.getAttribute('aria-label')).toContain(
+      'light'
+    );
+    act(() => findExactButton('Dark')!.click());
+    expect(primaryRow().querySelector('[role="img"]')?.getAttribute('aria-label')).toContain(
+      'dark'
+    );
     const marked = primaryRow().querySelector('[data-teul-source-step]');
     expect(marked?.getAttribute('title')).toBe('Step 9: #c59a6b (your color)');
 
-    // Removing the dark mode removes the dark strips.
+    // Light-only output also resets the preview.
     const darkToggle = () =>
       Array.from(container.querySelectorAll('label'))
         .find(label => label.textContent?.includes('Include dark mode'))
         ?.querySelector('input');
     act(() => darkToggle()?.click());
+    expect(findExactButton('Dark')).toBeUndefined();
+    expect(primaryRow().querySelector('[role="img"]')?.getAttribute('aria-label')).toContain(
+      'light'
+    );
     expect(primaryRow().querySelectorAll('[role="img"]')).toHaveLength(1);
     act(() => darkToggle()?.click());
 
@@ -395,8 +589,8 @@ describe('ColorSystemBuilder submission', () => {
     });
     expect(container.querySelector('[data-teul-scale-row="accent"]')).toBeNull();
 
-    expect(container.querySelector('[data-teul-validation] summary')?.textContent).toMatch(
-      /^Structure validated · \d+ of \d+ tested pairings pass$/
+    expect(container.querySelector('[data-teul-validation] summary')?.textContent).toBe(
+      'Contrast checks'
     );
 
     act(() => findButton('Continue')?.click());
@@ -407,9 +601,7 @@ describe('ColorSystemBuilder submission', () => {
         ?.querySelector<HTMLInputElement>('input');
     expect(checkbox('Create Figma Variables')?.checked).toBe(true);
     expect(checkbox('Create Figma Color Styles')?.checked).toBe(false);
-    expect(container.querySelector('[data-teul-profile-status]')?.textContent).toBe(
-      'sRGB document'
-    );
+    expect(container.querySelector('[data-teul-profile-status]')).toBeNull();
     expect(findExactButton('Detailed')?.getAttribute('aria-pressed')).toBe('true');
     act(() => findExactButton('Presentation')?.click());
     expect(container.textContent).toContain('Full framework');

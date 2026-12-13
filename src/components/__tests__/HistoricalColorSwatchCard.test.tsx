@@ -56,7 +56,7 @@ describe('HistoricalColorSwatchCard', () => {
     act(() => card.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })));
 
     expect(onOpen).toHaveBeenCalledTimes(3);
-    expect(container.querySelector('[aria-label="Characteristic color"]')).not.toBeNull();
-    expect(container.querySelector('[aria-label="12 combinations"]')).not.toBeNull();
+    expect(card.getAttribute('aria-description')).toBe('Characteristic color · 12 pairings');
+    expect(card.textContent).toBe('Test Color');
   });
 });

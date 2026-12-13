@@ -1,4 +1,6 @@
 import * as React from 'react';
+import { formatContrastValue } from '../lib/accessibility';
+import { themeFor } from '../lib/theme';
 import type { ColorScaleMode, ColorScaleValidation } from '../lib/colorScale';
 
 interface ScaleValidationItem {
@@ -26,42 +28,22 @@ export const ColorScaleValidationSummary: React.FC<ColorScaleValidationSummaryPr
     0
   );
 
-  const colors = {
-    background: isDark ? '#202020' : '#f7f7f7',
-    border: structurallyValid ? (isDark ? '#166534' : '#bbf7d0') : isDark ? '#7f1d1d' : '#fecaca',
-    text: isDark ? '#f5f5f5' : '#262626',
-    muted: isDark ? '#a3a3a3' : '#666666',
-    success: isDark ? '#86efac' : '#166534',
-    failure: isDark ? '#fca5a5' : '#b91c1c',
-  };
-
+  const theme = themeFor(isDark);
+  const allPassed = contrastChecks.length === passingContrastChecks;
   return (
-    <div
-      role={structurallyValid ? 'status' : 'alert'}
-      style={{
-        marginTop: '10px',
-        padding: '10px',
-        borderRadius: '8px',
-        border: `1px solid ${colors.border}`,
-        backgroundColor: colors.background,
-        color: colors.text,
-        fontSize: '10px',
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-        <strong style={{ color: structurallyValid ? colors.success : colors.failure }}>
-          {structurallyValid ? 'Structure validated' : 'Generation blocked'}
-        </strong>
-        <span style={{ color: colors.muted }}>Teul OKLCH v3 · sRGB</span>
+    <div role={structurallyValid ? 'status' : 'alert'} style={{ lineHeight: 1.55 }}>
+      <strong
+        style={{ color: !structurallyValid ? theme.no : allPassed ? theme.ok : theme.warnText }}
+      >
+        {structurallyValid
+          ? `${passingContrastChecks} of ${contrastChecks.length} pairs passed`
+          : 'Generation blocked'}
+      </strong>
+      <div style={{ color: theme.textMuted }}>
+        Teul OKLCH v3 · sRGB · {mappedSteps} step{mappedSteps === 1 ? '' : 's'} adjusted to fit sRGB
       </div>
-
-      <div style={{ marginTop: '5px', color: colors.muted }}>
-        Source anchor preserved at step 9 · {mappedSteps} step{mappedSteps === 1 ? '' : 's'} gamut
-        mapped · {passingContrastChecks}/{contrastChecks.length} tested WCAG 2.2 pairings pass
-      </div>
-
       {!structurallyValid && (
-        <ul style={{ margin: '6px 0 0', paddingLeft: '16px', color: colors.failure }}>
+        <ul style={{ margin: '6px 0 0', paddingLeft: '16px', color: theme.no }}>
           {items.flatMap(item =>
             item.validation.issues.map(issue => (
               <li key={`${item.mode}-${item.name}-${issue.code}`}>
@@ -72,16 +54,18 @@ export const ColorScaleValidationSummary: React.FC<ColorScaleValidationSummaryPr
         </ul>
       )}
 
-      <details style={{ marginTop: '7px', color: colors.muted }}>
-        <summary style={{ cursor: 'pointer' }}>Show tested contrast pairings</summary>
+      <details style={{ marginTop: '7px', color: theme.textMuted }}>
+        <summary style={{ cursor: 'pointer' }}>All tested pairs</summary>
         <ul style={{ margin: '6px 0 0', paddingLeft: '16px' }}>
           {contrastChecks.map(check => (
             <li
               key={`${check.mode}-${check.name}-${check.foregroundStep}-${check.backgroundStep}`}
-              style={{ color: check.pass ? colors.success : colors.failure }}
+              style={{
+                color: check.pass ? theme.text : check.required ? theme.no : theme.warnText,
+              }}
             >
               {check.name} {check.mode}: step {check.foregroundStep} on {check.backgroundStep},{' '}
-              {check.ratio.toFixed(2)}:1 ({check.minimumRatio}:1{' '}
+              {formatContrastValue(check.ratio)}:1 ({check.minimumRatio}:1{' '}
               {check.required ? 'required' : 'advisory'}) {check.pass ? 'pass' : 'fail'}
             </li>
           ))}

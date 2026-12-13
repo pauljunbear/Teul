@@ -35,6 +35,7 @@ interface SelectionTarget {
   width: number;
   height: number;
   layoutGridCount?: number;
+  teulConstructionCount?: number;
 }
 
 function sendSelectionInfo(targets: SelectionTarget[], requestId?: string): void {
@@ -51,7 +52,7 @@ function sendSelectionInfo(targets: SelectionTarget[], requestId?: string): void
           eligibleTargets: targets.map(target => ({
             ...target,
             layoutGridCount: target.layoutGridCount ?? 0,
-            teulConstructionCount: 0,
+            teulConstructionCount: target.teulConstructionCount ?? 0,
           })),
           ineligibleCount: 0,
           width: firstTarget?.width,
@@ -330,54 +331,98 @@ describe('MyGrids apply flow', () => {
     expect(applyCall?.[0].pluginMessage?.sourceDimensions).toEqual({ width: 800, height: 600 });
   });
 
-  it('requires an explicit choice before applying captured style and variable links', async () => {
-    const linkedGrid: SavedGrid = {
-      ...savedGrid,
-      nativeResources: {
-        gridStyleId: 'GridStyle:editorial',
-        boundVariableIds: ['VariableID:gutter'],
-        sourceFileKey: 'source-file',
-      },
-    };
-    await saveGridsToStorage([linkedGrid]);
+  it.each([
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [1, 1],
+  ])(
+    'chooses how to apply linked resources over %i guides and %i construction layers',
+    async (layoutGridCount, teulConstructionCount) => {
+      const linkedGrid: SavedGrid = {
+        ...savedGrid,
+        nativeResources: {
+          gridStyleId: 'GridStyle:editorial',
+          boundVariableIds: ['VariableID:gutter'],
+          sourceFileKey: 'source-file',
+        },
+      };
+      await saveGridsToStorage([linkedGrid]);
 
-    await act(async () => {
-      root.render(<MyGrids isDark={false} />);
-      await Promise.resolve();
-    });
-    const applyButton = Array.from(container.querySelectorAll('button')).find(
-      button => button.textContent === 'Apply'
-    );
-    act(() => applyButton?.click());
-    const selectionRequest = (postMessage.mock.calls as unknown as PostMessageCall[]).find(
-      ([payload]) =>
-        payload.pluginMessage?.type === 'get-selection-for-grid' &&
-        typeof payload.pluginMessage.requestId === 'string'
-    );
-    act(() => {
-      sendSelectionInfo(
-        [{ id: 'frame-1', name: 'Frame 1', width: 1000, height: 500 }],
-        selectionRequest?.[0].pluginMessage?.requestId
+      await act(async () => {
+        root.render(<MyGrids isDark={false} />);
+        await Promise.resolve();
+      });
+      const applyButton = Array.from(container.querySelectorAll('button')).find(
+        button => button.textContent === 'Apply'
       );
-    });
+      act(() => applyButton?.click());
+      const selectionRequest = (postMessage.mock.calls as unknown as PostMessageCall[]).find(
+        ([payload]) =>
+          payload.pluginMessage?.type === 'get-selection-for-grid' &&
+          typeof payload.pluginMessage.requestId === 'string'
+      );
+      act(() => {
+        sendSelectionInfo(
+          [
+            {
+              id: 'frame-1',
+              name: 'Frame 1',
+              width: 1000,
+              height: 500,
+              layoutGridCount,
+              teulConstructionCount,
+            },
+          ],
+          selectionRequest?.[0].pluginMessage?.requestId
+        );
+      });
 
-    expect(container.querySelector('[role="dialog"]')?.textContent).toContain(
-      'Choose linked-resource behavior'
-    );
-    const preserve = container.querySelector<HTMLInputElement>(
-      '[role="dialog"] input[type="checkbox"]'
-    );
-    expect(preserve?.checked).toBe(true);
-    const confirm = Array.from(
-      container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')
-    ).find(button => button.textContent === 'Apply');
-    act(() => confirm?.click());
+      const dialog = container.querySelector('[role="dialog"]');
+      if (teulConstructionCount) {
+        expect(dialog?.textContent).toContain('Teul construction layers will stay in place.');
+      }
+      if (layoutGridCount) {
+        expect(dialog?.textContent).toContain(
+          'Add keeps existing guides but detaches any grid style. Replace removes the guides and their style.'
+        );
+      } else {
+        expect(dialog?.textContent).not.toContain('Replace');
+      }
+      const preserve = container.querySelector<HTMLInputElement>(
+        '[role="dialog"] input[type="checkbox"]'
+      );
+      expect(preserve?.checked).toBe(true);
+      const confirm = Array.from(
+        container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')
+      ).find(button => button.textContent === (layoutGridCount ? 'Add' : 'Apply'));
+      if (layoutGridCount) {
+        expect(confirm?.disabled).toBe(true);
+        act(() => preserve?.click());
+        expect(confirm?.disabled).toBe(false);
+      }
+      act(() => confirm?.click());
 
-    const applyCall = (postMessage.mock.calls as unknown as PostMessageCall[]).find(
-      ([payload]) => payload.pluginMessage?.type === 'apply-grid'
-    );
-    expect(applyCall?.[0].pluginMessage?.linkedResourcePolicy).toBe('preserve-if-available');
-    expect(applyCall?.[0].pluginMessage?.nativeResources).toEqual(linkedGrid.nativeResources);
+      const applyCall = (postMessage.mock.calls as unknown as PostMessageCall[]).find(
+        ([payload]) => payload.pluginMessage?.type === 'apply-grid'
+      );
+      expect(applyCall?.[0].pluginMessage?.linkedResourcePolicy).toBe(
+        layoutGridCount ? 'replace-with-values' : 'preserve-if-available'
+      );
+      expect(applyCall?.[0].pluginMessage?.nativeResources).toEqual(linkedGrid.nativeResources);
+    }
+  );
+
+  it('shows one import path and no unusable controls for an empty collection', async () => {
+    await saveGridsToStorage([]);
+    await act(async () => root.render(<MyGrids isDark={false} />));
+    expect(container.textContent).toContain('No saved grids yet');
+    expect(container.querySelector('input[type="text"]')).toBeNull();
+    const labels = Array.from(container.querySelectorAll('button'), button => button.textContent);
+    expect(labels.filter(label => label?.includes('Import'))).toHaveLength(1);
+    expect(labels).not.toContain('Export');
+    expect(labels).toContain('+ New Grid');
+    expect(labels).toContain('Capture frame');
   });
 
   it('uses the shared controller to clear selected saved-grid targets', async () => {
@@ -386,7 +431,7 @@ describe('MyGrids apply flow', () => {
       await Promise.resolve();
     });
     const clearButton = Array.from(container.querySelectorAll('button')).find(
-      button => button.textContent === 'Clear Selected'
+      button => button.textContent === 'Clear grids'
     );
     act(() => clearButton?.click());
     const selectionRequest = (postMessage.mock.calls as unknown as PostMessageCall[]).find(
@@ -447,7 +492,7 @@ describe('MyGrids apply flow', () => {
     });
 
     const captureButton = Array.from(container.querySelectorAll('button')).find(
-      button => button.textContent === 'Capture Selected Frame'
+      button => button.textContent === 'Capture frame'
     );
     act(() => captureButton?.click());
     expect(postMessage).toHaveBeenCalledWith(
@@ -499,6 +544,11 @@ describe('MyGrids apply flow', () => {
 
     expect(container.querySelector('#save-grid-dialog-title')?.textContent).toBe('Save Grid');
     expect(container.querySelector<HTMLInputElement>('#save-grid-name')?.value).toBe('My Grid');
+    const optional = container.querySelector('#save-grid-tags')?.closest('details');
+    expect(optional?.open).toBe(false);
+    expect(container.querySelector('#save-grid-name')?.closest('details')).toBeNull();
+    act(() => optional?.querySelector('summary')?.click());
+    expect(optional?.open).toBe(true);
   });
 
   it('associates Edit Grid labels with their fields', async () => {
@@ -511,6 +561,11 @@ describe('MyGrids apply flow', () => {
       button => button.getAttribute('aria-label') === 'Edit grid settings'
     );
     expect(editButton).toBeDefined();
+    const details = editButton?.closest('details');
+    expect(details?.open).toBe(false);
+    expect(details?.textContent).toContain(savedGrid.description);
+    act(() => details?.querySelector('summary')?.click());
+    expect(details?.open).toBe(true);
 
     act(() => {
       editButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -533,6 +588,7 @@ describe('MyGrids apply flow', () => {
     const editGeometry = Array.from(container.querySelectorAll('button')).find(
       button => button.getAttribute('aria-label') === 'Edit grid geometry'
     );
+    act(() => editGeometry?.closest('details')?.querySelector('summary')?.click());
     act(() => editGeometry?.click());
     expect(container.querySelector('#grid-builder-title')?.textContent).toBe('Edit Grid Geometry');
     expect(

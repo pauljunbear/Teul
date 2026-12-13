@@ -6,6 +6,7 @@ import {
   exportChartChoices,
   isChartChoices,
   keepChartChoices,
+  restoreChartChoices,
 } from './chartChoices';
 import { generateStudioSystem } from './teul';
 import { exampleChartStudy } from './exampleChartStudy';
@@ -19,6 +20,45 @@ const system = await generateStudioSystem({
 });
 
 describe('contextual chart choices', () => {
+  it.each(['authored', 'radix'] as const)(
+    'retains %s chart decisions through a rename and reopen',
+    async method => {
+      const palette = { name: 'Original', colors: system.sourceColors, method };
+      const original = await generateStudioSystem(palette);
+      const light = chooseChartStep(createChartChoices(original), 'light', 'brand-1', 6);
+      const choices = keepChartChoices(chooseChartStep(light, 'dark', 'brand-2', 7), 'light', [
+        'brand-1',
+      ]);
+      const renamed = await generateStudioSystem({ ...palette, name: 'Renamed' });
+      expect(restoreChartChoices(renamed, choices)).toBeUndefined();
+      const retained = restoreChartChoices(renamed, choices, original)!;
+      const reopened = restoreChartChoices(renamed, JSON.parse(JSON.stringify(retained)))!;
+      const json = JSON.parse(exportChartChoices(renamed, reopened, 'light', 'json'));
+      expect(json.system).toBe('Renamed');
+      expect(json.choices[0]).toMatchObject({
+        step: 6,
+        kept: true,
+        hex: original.families[0].light[5],
+      });
+      expect(reopened.dark[1]).toMatchObject({ step: 7, kept: false });
+      expect(exportChartChoices(renamed, reopened, 'dark', 'css')).toContain(
+        `--teul-brand-2-dark-7: ${original.families[1].dark[6]}`
+      );
+    }
+  );
+
+  it('never rebinds a stale fingerprint or a changed scale under a new name', () => {
+    const choices = keepChartChoices(createChartChoices(system), 'dark', ['brand-2']);
+    const changed = structuredClone(system);
+    changed.name = 'Renamed';
+    changed.id = 'renamed';
+    expect(
+      restoreChartChoices(changed, { ...choices, scaleHash: 'sha256:' + '0'.repeat(64) }, system)
+    ).toBeUndefined();
+    changed.families[1].dark[0] = '#FFFFFF';
+    expect(restoreChartChoices(changed, choices, system)).toBeUndefined();
+  });
+
   it('keeps multiple choices, invalidates only a changed choice, and separates modes', () => {
     const initial = createChartChoices(system);
     const kept = keepChartChoices(initial, 'light', ['brand-1', 'brand-2']);

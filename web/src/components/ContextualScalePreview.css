@@ -206,16 +206,8 @@
   gap: 6px;
   flex-wrap: wrap;
 }
-.contextual-message {
-  min-height: 20px;
-  font-size: 12px;
-  margin-top: 10px;
-  color: var(--studio-muted);
-}
 .chart-study-entry {
-  margin-top: 18px;
-  padding-top: 18px;
-  border-top: 1px solid var(--border);
+  margin-top: 4px;
 }
 .chart-study-entry p {
   font-size: 11px;

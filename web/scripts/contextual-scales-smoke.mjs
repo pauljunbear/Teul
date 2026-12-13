@@ -21,9 +21,13 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(url);
   const study = page.getByRole('button', { name: 'Try softer study', exact: true });
+  const examples = page.getByText('Try a sample chart', { exact: true });
+  await expect(study).toBeHidden();
+  await examples.press('Enter');
+  await expect(study).toBeVisible();
   await expect(study).toBeEnabled();
   await study.click();
-  await expect(page.getByRole('button', { name: 'Generate system', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^Generate (system|scales)$/ })).toBeEnabled();
   const preview = page.locator('.contextual-scales');
   await expect(preview.locator('.context-scale-steps button')).toHaveCount(72);
   await expect(preview.locator('.context-chart-mark')).toHaveCount(6);
@@ -55,6 +59,23 @@ try {
   await expect(preview.getByRole('button', { name: 'Unkeep Orange step 9' })).toBeVisible();
   await preview.getByRole('button', { name: 'Chart dark mode' }).click();
   await expect(preview.getByRole('button', { name: 'Keep Orange step 9' })).toBeVisible();
+  await preview.getByRole('button', { name: /^Blue chart step 6:/ }).click();
+  await preview.getByRole('button', { name: 'Keep Blue step 6' }).click();
+  const generate = page.getByRole('button', { name: /^Generate (system|scales)$/ });
+  const paletteName = page.getByRole('textbox', { name: 'Palette name' });
+  for (const name of ['Example · Softer study', 'Renamed', 'Example · Softer study']) {
+    await paletteName.fill(name);
+    await generate.click();
+    await expect(generate).toBeEnabled();
+    await expect(preview.getByRole('button', { name: 'Unkeep Blue step 6' })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Chart dark mode' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+  }
+  checks.push(
+    'Regenerating or renaming keeps the selected dark shade, light draft and both modes.'
+  );
   const darkMark = preview.getByRole('button', { name: 'Inspect Blue for Search' });
   await darkMark.focus();
   expect(await darkMark.evaluate(el => getComputedStyle(el).outlineColor)).toBe(
@@ -80,12 +101,19 @@ try {
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.locator('.saved-count')).toHaveText('1');
   await page.reload();
+  await examples.press('Space');
   await expect(study).toBeEnabled();
   await page.getByRole('tab', { name: 'Library', exact: true }).click();
   await page.getByRole('button', { name: 'Saved (1)', exact: true }).click();
   await page.getByRole('button', { name: /^Example · Softer study 6 colors/ }).click();
-  await expect(page.getByRole('button', { name: 'Generate system', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^Generate (system|scales)$/ })).toBeEnabled();
   expect(JSON.parse(await download('Chart JSON'))).toEqual(beforeSave);
+  await preview.getByRole('button', { name: 'Chart dark mode' }).click();
+  expect(JSON.parse(await download('Chart JSON')).choices[0]).toMatchObject({
+    step: 6,
+    kept: true,
+  });
+  await preview.getByRole('button', { name: 'Chart light mode' }).click();
   checks.push(
     'Native IndexedDB save/reopen and JSON/CSS export preserve exact values and decisions.'
   );
@@ -152,17 +180,44 @@ try {
       })
   );
   await page.reload();
+  await examples.press('Space');
   await expect(study).toBeEnabled();
   await page.getByRole('tab', { name: 'Library', exact: true }).click();
   await page.getByRole('button', { name: 'Saved (1)', exact: true }).click();
   await page.getByRole('button', { name: /^Example · Softer study 6 colors/ }).click();
-  await expect(page.getByRole('button', { name: 'Generate system', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^Generate (system|scales)$/ })).toBeEnabled();
   await expect(preview.getByRole('button', { name: 'Keep Orange step 9' })).toBeVisible();
   await expect(preview.getByRole('button', { name: 'Keep Blue step 9' })).toBeVisible();
   expect(JSON.parse(await download('Chart JSON')).choices.every(choice => !choice.kept)).toBe(true);
   checks.push(
     'A stale stored fingerprint resets chart decisions on reopen without losing the source palette.'
   );
+  await preview.getByRole('button', { name: 'Keep Blue step 9' }).click();
+  await examples.click();
+  await study.click();
+  await expect(preview.getByRole('button', { name: 'Keep Blue step 9' })).toBeVisible();
+  await expect(preview.locator('.contextual-message')).not.toContainText('1 choice kept');
+  await preview.getByRole('button', { name: 'Keep Blue step 9' }).click();
+  await page.getByRole('textbox', { name: 'Source color 1', exact: true }).fill('#5286C4');
+  await generate.click();
+  await expect(page.locator('.toast')).toContainText('Chart choices were reset');
+  await expect(preview.locator('.context-batch')).toContainText('0 of 6 kept');
+  checks.push('Opening a new study starts fresh. Changed colors clear decisions with a notice.');
+  const openWada = async () => {
+    await page.getByRole('tab', { name: 'Library', exact: true }).click();
+    await page.getByRole('button', { name: 'Sanzo Wada', exact: true }).click();
+    await page.getByRole('button', { name: /^Wada 001/ }).click();
+    await expect(generate).toBeEnabled();
+  };
+  await openWada();
+  await preview.getByRole('button', { name: 'Keep Brand 1 step 9' }).click();
+  const kind = page.locator('#creation-kind');
+  await kind.selectOption('product');
+  await openWada();
+  await kind.selectOption('scales');
+  await generate.click();
+  await expect(preview.locator('.context-batch')).toContainText('0 of 2 kept');
+  checks.push('Opening a separate product with the same colors does not transfer chart decisions.');
   expect(errors).toEqual([]);
   await writeFile(
     path.join(evidence, 'browser.json'),

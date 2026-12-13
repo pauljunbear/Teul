@@ -1,8 +1,8 @@
 .creation-kind {
-  margin-bottom: 24px;
+  margin-bottom: 18px;
 }
-.product-controls .field-label:not(:first-child) {
-  margin-top: 20px;
+.product-controls .control-options .field-label {
+  margin-top: 12px;
 }
 .product-controls {
   margin-bottom: 20px;
@@ -34,14 +34,14 @@
 }
 .product-sources {
   display: flex;
-  margin: 28px 0 32px;
+  margin: 24px 0 28px;
   border-radius: 8px;
   overflow: hidden;
 }
 .product-sources button {
   flex: 1;
   min-width: 0;
-  min-height: 100px;
+  min-height: 88px;
   text-align: left;
   padding: 16px;
   display: flex;
@@ -63,7 +63,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
-  margin: 16px 0 36px;
+  margin: 14px 0 28px;
 }
 .product-direction {
   border: 1px solid var(--border);
@@ -111,12 +111,6 @@
   font-size: 12px;
   font-weight: 500;
   margin: 12px 6px 6px;
-}
-.product-direction > p {
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--studio-muted);
-  margin: 0 6px 8px;
 }
 .product-preview-grid {
   display: grid;
@@ -227,15 +221,10 @@
 }
 .product-inspection {
   border-top: 1px solid var(--border);
-  padding: 18px 0;
+  padding: 6px 0;
 }
 .product-inspection:first-of-type {
   margin-top: 28px;
-}
-.product-inspection > summary {
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
 }
 .product-state-panel {
   margin-top: 18px;
@@ -352,9 +341,6 @@
     width: 30px;
     height: 34px;
     font-size: 16px;
-  }
-  .product-direction > p {
-    display: none;
   }
   .product-direction > strong {
     font-size: 11px;

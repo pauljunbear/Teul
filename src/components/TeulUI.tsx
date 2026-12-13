@@ -116,10 +116,10 @@ export function Segmented<T extends string>({
             onClick={() => onChange(option.value)}
             className={active ? undefined : 'teul-hover'}
             style={{
-              flex: wide ? 1 : 'none',
+              flex: wide ? '1 1 auto' : 'none',
               minWidth: 0,
               minHeight: '28px',
-              padding: '0 10px',
+              padding: wide ? '2px 4px' : '0 8px',
               border: 0,
               borderRadius: '6px',
               backgroundColor: active ? theme.segActive : 'transparent',
@@ -132,7 +132,7 @@ export function Segmented<T extends string>({
               fontSize: typeScale.body,
               fontWeight: active ? 600 : 500,
               cursor: 'pointer',
-              whiteSpace: 'nowrap',
+              whiteSpace: wide ? 'normal' : 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
             }}

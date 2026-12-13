@@ -14,6 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { formatContrastValue } from '../../src/lib/accessibility';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -42,7 +43,7 @@ import type { StudioAuthoringSettings } from '@/lib/authoring';
 import { downloadText } from '@/lib/download';
 import { ColorPicker } from '@/components/ColorPicker';
 import {
-  chartChoicesMatch,
+  restoreChartChoices,
   createChartChoices,
   chooseChartStep,
   type ChartChoices,
@@ -196,15 +197,15 @@ function ComponentPreview({
           </article>
         </div>
         <div className="preview-checks">
-          <div className="eyebrow">WCAG 2.2 · ACTUAL PAIRS</div>
+          <div className="eyebrow">WCAG 2.2 CONTRAST</div>
           <ContrastBadge fg={onAccent} bg={accent} label="Button label" />
           <ContrastBadge fg={base[11]} bg={base[1]} label="Heading" />
           <ContrastBadge fg={base[10]} bg={base[1]} label="Body text" />
           <ContrastBadge fg={link} bg={base[1]} label="Link text" />
           <ContrastBadge fg={accent} bg={base[1]} label="Button boundary" minimum={3} />
           <p className="fine-print">
-            Text checks use 4.5:1. The button boundary uses 3:1. These checks apply to this preview;
-            review every state in your product.
+            This preview checks text at 4.5:1 and the button edge at 3:1. Review all states in your
+            product.
           </p>
           <Button
             variant="ghost"
@@ -329,8 +330,8 @@ function App() {
   }
 
   async function generateScales(
-    input = { name, colors, method, radixFamily },
-    savedChoices?: ChartChoices
+    input: Parameters<typeof generateStudioSystem>[0],
+    from?: 'current' | ChartChoices
   ) {
     if (input.colors.some(color => !normalizeHex(color))) {
       setError('Use a valid 3- or 6-digit hex color for every source.');
@@ -343,17 +344,22 @@ function App() {
       const result = await generateStudioSystem(input);
       if (request !== generation.current) return;
       setSystem(result);
-      const restored = savedChoices && chartChoicesMatch(result, savedChoices);
-      setChartChoices(restored ? savedChoices : createChartChoices(result));
-      if (savedChoices && !restored)
-        notify('The scales changed. Chart choices were reset for a fresh review.');
-      setFamilyIndex(0);
-      setStep(
-        restored
-          ? savedChoices[result.families[0]?.radixMatch?.mode ?? 'light'][0].step - 1
-          : (result.families[0]?.radixMatch?.step ?? 9) - 1
+      const previous = from === 'current' ? chartChoices : from;
+      const restored = restoreChartChoices(
+        result,
+        previous,
+        from === 'current' ? system : undefined
       );
-      setMode(result.families[0]?.radixMatch?.mode ?? 'light');
+      const next = restored ?? createChartChoices(result);
+      setChartChoices(next);
+      if (previous && !restored)
+        notify('The scales changed. Chart choices were reset for a fresh review.');
+      const continuing = from === 'current' && restored;
+      const nextFamily = continuing ? familyIndex : 0;
+      const nextMode = continuing ? mode : (result.families[0]?.radixMatch?.mode ?? 'light');
+      setFamilyIndex(nextFamily);
+      setStep(next[nextMode][nextFamily].step - 1);
+      setMode(nextMode);
       setColors(result.sourceColors);
       setName(result.name);
       setMethod(result.method);
@@ -373,7 +379,8 @@ function App() {
 
   async function generate() {
     setError('');
-    if (creationKind === 'scales') return generateScales();
+    if (creationKind === 'scales')
+      return generateScales({ name, colors, method, radixFamily }, 'current');
     const input = { name, colors, anchorIndex, purpose, neutrals };
     if (await product.run(input)) {
       setName(name.trim() || 'Untitled system');
@@ -413,17 +420,20 @@ function App() {
       setAnchorIndex(settings.anchorIndex);
       setPurpose(settings.purpose);
       setNeutrals(settings.neutrals);
-      if (await product.run(settings, stored.recipeJson))
-        setSavedReference({ id: stored.id, revision: stored.revision, kind: 'product' });
+      if (!(await product.run(settings, stored.recipeJson))) return;
+      setSavedReference({ id: stored.id, revision: stored.revision, kind: 'product' });
     } else if (stored || input.method === 'radix' || creationKind === 'scales') {
       setCreationKind('scales');
       product.cancel();
-      if (await generateScales(input, stored?.chartChoices))
-        if (stored) setSavedReference({ id: stored.id, revision: stored.revision, kind: 'scales' });
+      if ((await generateScales(input, stored?.chartChoices)) && stored)
+        setSavedReference({ id: stored.id, revision: stored.revision, kind: 'scales' });
+      return;
     } else {
       setAnchorIndex(0);
-      await product.run({ ...input, anchorIndex: 0, purpose, neutrals });
+      if (!(await product.run({ ...input, anchorIndex: 0, purpose, neutrals }))) return;
     }
+    setSystem(null);
+    setChartChoices(null);
   }
 
   async function save(asCopy = false) {
@@ -602,10 +612,9 @@ function App() {
           </span>
           teul<span className="wordmark-label">Color studio</span>
         </a>
-        <span className="header-note">
-          <span className="status-dot" />
-          Made for exploration
-        </span>
+        <Button variant="ghost" size="sm" aria-label="Open saved palettes" onClick={openSaved}>
+          <Save size={14} /> Saved <span className="saved-count">{saved.length}</span>
+        </Button>
       </header>
       <Tabs
         value={tab}
@@ -622,9 +631,6 @@ function App() {
             <TabsTrigger value="contrast">Contrast</TabsTrigger>
             {GUIDELINES_ENABLED && <TabsTrigger value="guidelines">Guidelines</TabsTrigger>}
           </TabsList>
-          <Button variant="ghost" size="sm" aria-label="Open saved palettes" onClick={openSaved}>
-            <Save size={14} /> Saved <span className="saved-count">{saved.length}</span>
-          </Button>
         </div>
         {error && (
           <div className="error-banner" role="alert">
@@ -654,9 +660,7 @@ function App() {
         )}
         <TabsContent value="create" className="create-layout">
           <aside className="controls-panel">
-            <div className="eyebrow">START WITH YOUR COLORS</div>
-            <h1>{creationKind === 'product' ? 'Build a color system.' : 'Build a palette.'}</h1>
-            <p className="intro">Start with your colors. Find their companions. See them in use.</p>
+            <h1>{creationKind === 'product' ? 'Build a color system' : 'Build a palette'}</h1>
             <label className="field-label" htmlFor="creation-kind">
               Create
             </label>
@@ -741,38 +745,47 @@ function App() {
                     </option>
                   ))}
                 </select>
-                <label className="field-label" htmlFor="product-purpose">
-                  Use the accent
-                </label>
-                <select
-                  id="product-purpose"
-                  className="select-control"
-                  disabled={busy}
-                  value={purpose}
-                  onChange={event => setPurpose(event.target.value as typeof purpose)}
-                >
-                  <option value="product-ui">Adapt for accessible controls</option>
-                  <option value="exact-accent">Keep exact resting color</option>
-                </select>
-                <p className="control-note">
-                  {purpose === 'product-ui'
-                    ? 'Keep the original in the scale. Select usable shades for each component state.'
-                    : 'Require the exact accent for buttons and links in both modes. Some colors cannot meet these constraints.'}
-                </p>
-                <label className="field-label" htmlFor="product-neutrals">
-                  Supporting neutrals
-                </label>
-                <select
-                  id="product-neutrals"
-                  className="select-control"
-                  disabled={busy}
-                  value={neutrals}
-                  onChange={event => setNeutrals(event.target.value as typeof neutrals)}
-                >
-                  <option value="neutral">Neutral</option>
-                  <option value="warm">Warm</option>
-                  <option value="cool">Cool</option>
-                </select>
+                <details className="control-options">
+                  <summary>Accent and neutrals{neutrals !== 'neutral' && ` · ${neutrals}`}</summary>
+                  <label className="field-label" htmlFor="product-purpose">
+                    Use the accent
+                  </label>
+                  <select
+                    id="product-purpose"
+                    className="select-control"
+                    disabled={busy}
+                    value={purpose}
+                    onChange={event => setPurpose(event.target.value as typeof purpose)}
+                  >
+                    <option value="product-ui">Adapt for accessible controls</option>
+                    <option value="exact-accent">Keep exact resting color</option>
+                  </select>
+                  {purpose === 'product-ui' && (
+                    <p className="control-note">
+                      Teul keeps the original and adjusts shades for each control.
+                    </p>
+                  )}
+                  <label className="field-label" htmlFor="product-neutrals">
+                    Supporting neutrals
+                  </label>
+                  <select
+                    id="product-neutrals"
+                    className="select-control"
+                    disabled={busy}
+                    value={neutrals}
+                    onChange={event => setNeutrals(event.target.value as typeof neutrals)}
+                  >
+                    <option value="neutral">Neutral</option>
+                    <option value="warm">Warm</option>
+                    <option value="cool">Cool</option>
+                  </select>
+                </details>
+                {purpose === 'exact-accent' && (
+                  <p className="control-note">
+                    Exact accent for buttons and links in both modes. Some colors may fail contrast
+                    checks.
+                  </p>
+                )}
               </div>
             ) : (
               <>
@@ -794,10 +807,10 @@ function App() {
                 </select>
                 <p className="control-note">
                   {method === 'authored'
-                    ? 'Originals stay pinned. Teul builds the steps around them.'
+                    ? 'Teul keeps your colors at step 9.'
                     : radixFamily
                       ? `Using the exact ${radixFamily} family selected from the library. Editing the source returns to nearest-family matching.`
-                      : 'Choose an existing Radix accent scale by its closest swatch. This can change your color; the match is shown beside the result.'}
+                      : 'The nearest Radix accent may differ from your original.'}
                 </p>
               </>
             )}
@@ -807,7 +820,13 @@ function App() {
               onClick={() => void generate()}
             >
               {busy ? <LoaderCircle className="spin" size={16} /> : <Plus size={16} />}
-              {busy ? 'Building your system…' : 'Generate system'}
+              {creationKind === 'scales'
+                ? busy
+                  ? 'Building scales…'
+                  : 'Generate scales'
+                : busy
+                  ? 'Building your system…'
+                  : 'Generate system'}
             </Button>
             {product.busy && (
               <Button variant="ghost" className="cancel-generation" onClick={product.cancel}>
@@ -815,13 +834,12 @@ function App() {
               </Button>
             )}
             <div className="sidebar-bottom">
-              <span className="eyebrow">NEED A STARTING POINT?</span>
               <button onClick={() => setTab('library')}>
                 Explore the color library <ArrowUpRight size={14} />
               </button>
-              <p>Wada, Werner, and exact Radix families.</p>
             </div>
-            <div className="chart-study-entry">
+            <details className="chart-study-entry">
+              <summary>Try a sample chart</summary>
               <div>
                 <Button
                   variant="outline"
@@ -840,27 +858,21 @@ function App() {
                   Original study
                 </Button>
               </div>
-              <p>Synthetic example colors. Explore the full palette in a chart.</p>
-            </div>
+              <p>These sample charts use synthetic colors.</p>
+            </details>
           </aside>
           <main className="workspace" aria-busy={busy}>
             <div className="workspace-heading">
               <div>
-                <span className="eyebrow">
-                  {creationKind === 'product' ? 'YOUR PRODUCT SYSTEM' : 'YOUR PALETTE'}
-                </span>
                 <h2>
                   {(creationKind === 'product' ? product.result?.settings.name : system?.name) ||
                     'Building a starting point'}
                 </h2>
                 {creationKind === 'product' && product.selected && (
-                  <p className="workspace-summary">
-                    Originals preserved · Complete light and dark states
-                  </p>
+                  <p className="workspace-summary">Light and dark modes · Originals preserved</p>
                 )}
                 {creationKind === 'scales' && system && (
                   <p className="workspace-summary">
-                    {system.sourceColors.length} source colors ·{' '}
                     {system.method === 'authored'
                       ? 'Originals preserved'
                       : system.radixFamily
@@ -1013,20 +1025,15 @@ function App() {
                       </span>
                     </div>
                     <p>
-                      Closest swatch in Radix's accent scales · {family.radixMatch.mode} step{' '}
-                      {family.radixMatch.step}. A library match, with its own hue and intensity.
+                      Closest Radix accent match · {family.radixMatch.mode} step{' '}
+                      {family.radixMatch.step}.
                     </p>
                     <Button
                       variant="link"
                       size="sm"
                       disabled={busy || !!dirty}
                       onClick={() =>
-                        void generateScales({
-                          name,
-                          colors,
-                          method: 'authored',
-                          radixFamily: undefined,
-                        })
+                        void generateScales({ name, colors, method: 'authored' }, 'current')
                       }
                     >
                       Keep my exact colors instead
@@ -1078,7 +1085,6 @@ function App() {
                     {system.method === 'authored'
                       ? 'Teul authored · original at step 9'
                       : 'Exact Radix · published values'}
-                    <span className="caption-dot">·</span>12 steps
                   </span>
                   <button
                     className="copy-hex"
@@ -1158,13 +1164,7 @@ function App() {
         <TabsContent value="library" className="library-page">
           <div className="page-title">
             <div>
-              <span className="eyebrow">THE COLOR LIBRARY</span>
-              <h1>{source === 'saved' ? 'Your saved palettes.' : 'Find your starting point.'}</h1>
-              <p>
-                {source === 'saved'
-                  ? 'Pick up where you left off, on this device.'
-                  : 'Explore a century of color. Choose a palette and make it your own.'}
-              </p>
+              <h1>{source === 'saved' ? 'Your saved palettes.' : 'Choose your colors'}</h1>
             </div>
             <Button
               variant="outline"
@@ -1225,11 +1225,16 @@ function App() {
                   : 'Historical digital approximations'}
             </span>
           </div>
-          <p className="library-disclosure">
-            {source === 'saved'
-              ? 'Saved in this browser. Product recipes reopen only after the current engine reproduces their selected colors and states. Legacy palettes rebuild their scales.'
-              : sourceDisclosures[source as 'wada' | 'werner' | 'radix']}
-          </p>
+          <details className="library-disclosure" key={source}>
+            <summary>
+              {source === 'saved' ? 'How saved palettes reopen' : 'About these colors'}
+            </summary>
+            <p>
+              {source === 'saved'
+                ? 'Saved in this browser. Product recipes reopen only after the current engine reproduces their selected colors and states. Legacy palettes rebuild their scales.'
+                : sourceDisclosures[source as 'wada' | 'werner' | 'radix']}
+            </p>
+          </details>
           {source === 'saved' && (
             <div className="saved-recovery">
               {retainedCount > 0 && (
@@ -1372,12 +1377,7 @@ function App() {
         <TabsContent value="contrast" className="contrast-page">
           <div className="page-title">
             <div>
-              <span className="eyebrow">CHECK THE PAIR, NOT JUST THE COLOR</span>
-              <h1>Check readability.</h1>
-              <p>
-                See whether text has enough contrast against its background. Test a pair from your
-                palette or enter your own.
-              </p>
+              <h1>Check text contrast</h1>
             </div>
           </div>
           {family && creationKind === 'scales' && (
@@ -1424,10 +1424,19 @@ function App() {
                   Enter two valid hex colors to calculate contrast.
                 </p>
               )}
-              <p className="control-note">
-                Normal text needs 4.5:1 for AA; large text needs 3:1. Large means at least 24px
-                regular or about 18.7px bold.
-              </p>
+              {contrast && (
+                <p className="contrast-verdict" role="status">
+                  {contrast.wcag.aa
+                    ? 'This pair passes WCAG AA for normal text.'
+                    : contrast.wcag.aaLarge
+                      ? 'This pair passes for large text only. Increase contrast for body text.'
+                      : 'This pair fails WCAG AA for text. Make the lighter color lighter or the darker one darker.'}
+                </p>
+              )}
+              <details className="control-options">
+                <summary>What counts as large text?</summary>
+                <p className="control-note">At least 24px regular or about 18.7px bold.</p>
+              </details>
             </div>
             <div
               className="contrast-sample"
@@ -1442,19 +1451,10 @@ function App() {
             </div>
           </div>
           {contrast && (
-            <p className="contrast-verdict" role="status">
-              {contrast.wcag.aa
-                ? 'This pair passes WCAG AA for normal text.'
-                : contrast.wcag.aaLarge
-                  ? 'This pair passes for large text only. Increase contrast for body text.'
-                  : 'This pair does not pass WCAG AA for text. Try a lighter background or darker text.'}
-            </p>
-          )}
-          {contrast && (
             <div className="contrast-results">
               <div className="ratio-result">
                 <strong>
-                  {contrast.wcag.ratio.toFixed(2)}
+                  {formatContrastValue(contrast.wcag.ratio)}
                   <span>:1</span>
                 </strong>
                 <span>WCAG contrast ratio</span>
@@ -1519,12 +1519,6 @@ function App() {
         }
         onSelect={selectColor}
       />
-      <footer className="app-footer">
-        <span>
-          Teul <span aria-hidden="true">/</span> A place to work with color.
-        </span>
-        <span>Source-aware. Made to be explored.</span>
-      </footer>
       <div className={notice ? 'toast visible' : 'toast'} role="status" aria-live="polite">
         {notice && (
           <>

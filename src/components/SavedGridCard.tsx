@@ -4,7 +4,7 @@ import { getPresetApplicationMode } from '../lib/figmaGrids';
 import { themeFor, type as typeScale } from '../lib/theme';
 import { GridPreview } from './GridPreview';
 import { Copy, GridFour, PencilSimple } from './TeulIcons';
-import { buttonStyle } from './TeulUI';
+import { buttonStyle, Disclosure } from './TeulUI';
 import { gridSummary, previewBox } from './GridSheet';
 
 interface SavedGridCardProps {
@@ -116,13 +116,6 @@ export const SavedGridCard: React.FC<SavedGridCardProps> = ({
         {grid.name}
       </h4>
 
-      <p
-        style={{ ...meta, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-        title={grid.description || undefined}
-      >
-        {grid.description || 'No description'}
-      </p>
-
       <p style={{ ...meta, fontVariantNumeric: 'tabular-nums' }}>
         {gridSummary(grid.config)}
         {grid.referenceDimensions && (
@@ -140,20 +133,16 @@ export const SavedGridCard: React.FC<SavedGridCardProps> = ({
         )}
       </p>
 
-      {grid.construction && (
-        <p style={meta} title={grid.construction.realization.disclosure}>
-          Source: Grid Construction v2 · Figma: {grid.construction.realization.kind}
-        </p>
-      )}
+      {grid.construction &&
+        ['generated-geometry', 'approximation'].includes(grid.construction.realization.kind) && (
+          <p style={{ ...meta, color: theme.warnText }}>
+            {grid.construction.realization.kind === 'approximation'
+              ? 'Approximate layout'
+              : 'Creates geometry layers'}
+          </p>
+        )}
 
-      {grid.tags.length > 0 && (
-        <p style={meta}>
-          {grid.tags.slice(0, 3).join(', ')}
-          {grid.tags.length > 3 && ` +${grid.tags.length - 3}`}
-        </p>
-      )}
-
-      <div style={{ display: 'flex', gap: '6px', marginTop: 'auto', paddingTop: '6px' }}>
+      <div style={{ display: 'flex', gap: '6px', marginTop: '4px', paddingTop: '6px' }}>
         <button
           type="button"
           onClick={onApply}
@@ -173,50 +162,64 @@ export const SavedGridCard: React.FC<SavedGridCardProps> = ({
         </button>
       </div>
 
-      <div style={{ display: 'flex', gap: '2px', marginTop: '6px', justifyContent: 'flex-end' }}>
-        {[
-          {
-            label: 'Edit grid geometry',
-            title: 'Edit geometry',
-            icon: <GridFour size={14} strokeWidth={1.8} />,
-            action: onEditGeometry,
-          },
-          {
-            label: 'Edit grid settings',
-            title: 'Edit',
-            icon: <PencilSimple size={14} strokeWidth={1.8} />,
-            action: onEdit,
-          },
-          {
-            label: 'Duplicate this grid',
-            title: 'Duplicate',
-            icon: <Copy size={14} strokeWidth={1.8} />,
-            action: onDuplicate,
-          },
-        ].map(action => (
-          <button
-            key={action.label}
-            type="button"
-            onClick={action.action}
-            title={action.title}
-            aria-label={action.label}
-            className="teul-hover"
-            style={iconButton}
-          >
-            {action.icon}
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={onDelete}
-          title="Delete"
-          aria-label="Delete this grid"
-          className="teul-hover"
-          style={{ ...iconButton, color: theme.no }}
+      <Disclosure
+        isDark={isDark}
+        first
+        summary="Details and editing"
+        summaryLabel={`Details and editing for ${grid.name}`}
+      >
+        <div style={{ overflowWrap: 'anywhere' }}>
+          {grid.description && <p style={meta}>{grid.description}</p>}
+          {grid.tags.length > 0 && <p style={meta}>{grid.tags.join(', ')}</p>}
+          {grid.construction && <p style={meta}>{grid.construction.realization.disclosure}</p>}
+        </div>
+        <div
+          style={{ display: 'flex', gap: '2px', marginTop: '6px', justifyContent: 'space-between' }}
         >
-          <TrashIcon />
-        </button>
-      </div>
+          {[
+            {
+              label: 'Edit grid geometry',
+              title: 'Edit geometry',
+              icon: <GridFour size={14} strokeWidth={1.8} />,
+              action: onEditGeometry,
+            },
+            {
+              label: 'Edit grid settings',
+              title: 'Edit',
+              icon: <PencilSimple size={14} strokeWidth={1.8} />,
+              action: onEdit,
+            },
+            {
+              label: 'Duplicate this grid',
+              title: 'Duplicate',
+              icon: <Copy size={14} strokeWidth={1.8} />,
+              action: onDuplicate,
+            },
+          ].map(action => (
+            <button
+              key={action.label}
+              type="button"
+              onClick={action.action}
+              title={action.title}
+              aria-label={action.label}
+              className="teul-hover"
+              style={iconButton}
+            >
+              {action.icon}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={onDelete}
+            title="Delete"
+            aria-label="Delete this grid"
+            className="teul-hover"
+            style={{ ...iconButton, color: theme.no }}
+          >
+            <TrashIcon />
+          </button>
+        </div>
+      </Disclosure>
     </div>
   );
 };

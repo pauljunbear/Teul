@@ -9,6 +9,7 @@ import type {
   GridResponsiveWidth,
   SavedGrid,
 } from '../types/grid';
+import { Disclosure } from './TeulUI';
 import { GridMiniPreview } from './GridPreview';
 import { createSavedGrid, addSavedGrid } from '../lib/gridStorage';
 import { useModalAccessibility } from '../lib/useModalAccessibility';
@@ -236,7 +237,7 @@ export const SaveGridModal: React.FC<SaveGridModalProps> = ({
           tabIndex={-1}
           style={{
             width: '100%',
-          maxWidth: '280px',
+            maxWidth: '280px',
             backgroundColor: theme.bg,
             borderRadius: '12px',
             padding: '24px',
@@ -316,7 +317,7 @@ export const SaveGridModal: React.FC<SaveGridModalProps> = ({
           backgroundColor: theme.bg,
           borderRadius: '12px',
           boxShadow: '0 10px 40px rgba(0,0,0,0.3)',
-          overflow: 'hidden',
+          overflowX: 'hidden',
         }}
       >
         {/* Header */}
@@ -439,113 +440,117 @@ export const SaveGridModal: React.FC<SaveGridModalProps> = ({
               />
             </div>
 
-            {/* Description */}
-            <div>
-              <label
-                htmlFor={SAVE_GRID_DESCRIPTION_ID}
-                style={{
-                  display: 'block',
-                  marginBottom: '4px',
-                  fontSize: typeScale.meta,
-                  fontWeight: 600,
-                  color: theme.textMuted,
-                }}
-              >
-                Description
-              </label>
-              <textarea
-                id={SAVE_GRID_DESCRIPTION_ID}
-                value={description}
-                onChange={e => setDescription(e.target.value)}
-                placeholder="Describe when to use this grid..."
-                rows={2}
-                style={{
-                  width: '100%',
-                  padding: '8px 10px',
-                  borderRadius: '8px',
-                  border: `1px solid ${theme.border}`,
-                  backgroundColor: theme.inputBg,
-                  color: theme.text,
-                  fontSize: typeScale.body,
-                  outline: 'none',
-                  resize: 'vertical',
-                  boxSizing: 'border-box',
-                }}
-              />
-            </div>
+            <Disclosure isDark={isDark} summary="Description, category and tags">
+              <div style={{ display: 'grid', gap: '12px' }}>
+                {/* Description */}
+                <div>
+                  <label
+                    htmlFor={SAVE_GRID_DESCRIPTION_ID}
+                    style={{
+                      display: 'block',
+                      marginBottom: '4px',
+                      fontSize: typeScale.meta,
+                      fontWeight: 600,
+                      color: theme.textMuted,
+                    }}
+                  >
+                    Description
+                  </label>
+                  <textarea
+                    id={SAVE_GRID_DESCRIPTION_ID}
+                    value={description}
+                    onChange={e => setDescription(e.target.value)}
+                    placeholder="Describe when to use this grid..."
+                    rows={2}
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      border: `1px solid ${theme.border}`,
+                      backgroundColor: theme.inputBg,
+                      color: theme.text,
+                      fontSize: typeScale.body,
+                      outline: 'none',
+                      resize: 'vertical',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                </div>
 
-            {/* Category */}
-            <div>
-              <label
-                htmlFor={SAVE_GRID_CATEGORY_ID}
-                style={{
-                  display: 'block',
-                  marginBottom: '4px',
-                  fontSize: typeScale.meta,
-                  fontWeight: 600,
-                  color: theme.textMuted,
-                }}
-              >
-                Category
-              </label>
-              <select
-                id={SAVE_GRID_CATEGORY_ID}
-                value={category}
-                onChange={e => setCategory(e.target.value as GridCategory)}
-                style={{
-                  width: '100%',
-                  padding: '8px 10px',
-                  borderRadius: '8px',
-                  border: `1px solid ${theme.border}`,
-                  backgroundColor: theme.inputBg,
-                  color: theme.text,
-                  fontSize: typeScale.body,
-                  outline: 'none',
-                  cursor: 'pointer',
-                  boxSizing: 'border-box',
-                }}
-              >
-                {CATEGORY_OPTIONS.map(opt => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.icon} {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+                {/* Category */}
+                <div>
+                  <label
+                    htmlFor={SAVE_GRID_CATEGORY_ID}
+                    style={{
+                      display: 'block',
+                      marginBottom: '4px',
+                      fontSize: typeScale.meta,
+                      fontWeight: 600,
+                      color: theme.textMuted,
+                    }}
+                  >
+                    Category
+                  </label>
+                  <select
+                    id={SAVE_GRID_CATEGORY_ID}
+                    value={category}
+                    onChange={e => setCategory(e.target.value as GridCategory)}
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      border: `1px solid ${theme.border}`,
+                      backgroundColor: theme.inputBg,
+                      color: theme.text,
+                      fontSize: typeScale.body,
+                      outline: 'none',
+                      cursor: 'pointer',
+                      boxSizing: 'border-box',
+                    }}
+                  >
+                    {CATEGORY_OPTIONS.map(opt => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.icon} {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            {/* Tags */}
-            <div>
-              <label
-                htmlFor={SAVE_GRID_TAGS_ID}
-                style={{
-                  display: 'block',
-                  marginBottom: '4px',
-                  fontSize: typeScale.meta,
-                  fontWeight: 600,
-                  color: theme.textMuted,
-                }}
-              >
-                Tags (comma-separated)
-              </label>
-              <input
-                id={SAVE_GRID_TAGS_ID}
-                type="text"
-                value={tags}
-                onChange={e => setTags(e.target.value)}
-                placeholder="poster, swiss, 4-column"
-                style={{
-                  width: '100%',
-                  padding: '8px 10px',
-                  borderRadius: '8px',
-                  border: `1px solid ${theme.border}`,
-                  backgroundColor: theme.inputBg,
-                  color: theme.text,
-                  fontSize: typeScale.body,
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                }}
-              />
-            </div>
+                {/* Tags */}
+                <div>
+                  <label
+                    htmlFor={SAVE_GRID_TAGS_ID}
+                    style={{
+                      display: 'block',
+                      marginBottom: '4px',
+                      fontSize: typeScale.meta,
+                      fontWeight: 600,
+                      color: theme.textMuted,
+                    }}
+                  >
+                    Tags (comma-separated)
+                  </label>
+                  <input
+                    id={SAVE_GRID_TAGS_ID}
+                    type="text"
+                    value={tags}
+                    onChange={e => setTags(e.target.value)}
+                    placeholder="poster, swiss, 4-column"
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      border: `1px solid ${theme.border}`,
+                      backgroundColor: theme.inputBg,
+                      color: theme.text,
+                      fontSize: typeScale.body,
+                      outline: 'none',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                </div>
+              </div>
+            </Disclosure>
           </div>
         </div>
 

@@ -1,5 +1,6 @@
 import * as React from 'react';
-import type { WorkspaceStorageResultMessage } from '../types/messages';
+import { createLocalId } from './requestId';
+import { usePluginOperation } from './usePluginOperation';
 
 export type WorkspaceMainTab = 'colors' | 'werner' | 'grids' | 'a11y' | 'system';
 export type WorkspaceThemeMode = 'system' | 'light' | 'dark';
@@ -7,13 +8,7 @@ export type WorkspaceColorRole = 'primary' | 'secondary' | 'tertiary' | 'accent'
 export type WorkspaceScaleMethod = 'custom' | 'radix-match' | 'wcag-constrained';
 export type WorkspaceDetailLevel = 'minimal' | 'detailed' | 'presentation';
 export type WorkspaceNeutralFamily =
-  | 'auto'
-  | 'gray'
-  | 'mauve'
-  | 'slate'
-  | 'sage'
-  | 'olive'
-  | 'sand';
+  'auto' | 'gray' | 'mauve' | 'slate' | 'sage' | 'olive' | 'sand';
 export type WorkspaceCollisionPolicy = 'cancel' | 'update-local' | 'create-copy';
 
 export interface WorkspaceRoleAssignment {
@@ -199,39 +194,51 @@ const WorkspaceContext = React.createContext<WorkspaceContextValue | null>(null)
 
 export const WorkspaceProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   const [state, setState] = React.useState(DEFAULT_WORKSPACE_STATE);
-  const [hydrated, setHydrated] = React.useState(false);
-  const getRequestId = React.useRef('workspace-get');
-  const saveSequence = React.useRef(0);
+  const [read, setRead] = React.useState<'loading' | 'ready' | 'failed' | 'temporary'>('loading');
+  const hydrated = read === 'ready';
   const lastSerialized = React.useRef('');
-
-  React.useEffect(() => {
-    const handleMessage = (event: MessageEvent<{ pluginMessage?: unknown }>) => {
-      const message = event.data?.pluginMessage as Partial<WorkspaceStorageResultMessage>;
-      if (
-        message.type !== 'workspace-storage-result' ||
-        message.operation !== 'get' ||
-        message.requestId !== getRequestId.current
-      ) {
-        return;
-      }
-      if (message.success && typeof message.value === 'string') {
+  const fail = () => setRead('failed');
+  const { submit } = usePluginOperation({
+    resultType: 'workspace-storage-result',
+    timeoutMs: 5000,
+    onTimeout: fail,
+    onSubmitError: fail,
+    onResult: ({ operation, success, value }) => {
+      if (operation !== 'get' || !success || value === undefined) return fail();
+      if (value === null) {
+        lastSerialized.current = JSON.stringify(DEFAULT_WORKSPACE_STATE);
+      } else {
         try {
-          const parsed = parseWorkspaceState(JSON.parse(message.value));
+          const raw: unknown = JSON.parse(value);
+          if (!record(raw) || raw.version !== 1) return fail();
+          const parsed = parseWorkspaceState(raw);
+          if (
+            (raw.activeTab !== undefined && parsed.activeTab !== raw.activeTab) ||
+            (raw.themeMode !== undefined && parsed.themeMode !== raw.themeMode) ||
+            !record(raw.wada) ||
+            !record(raw.werner) ||
+            raw.wada.searchTerm !== parsed.wada.searchTerm ||
+            raw.wada.selectedSwatch !== parsed.wada.selectedSwatch ||
+            raw.werner.searchTerm !== parsed.werner.searchTerm ||
+            raw.werner.selectedGroup !== parsed.werner.selectedGroup ||
+            !Array.isArray(raw.recentColors) ||
+            raw.recentColors.length !== parsed.recentColors.length ||
+            (raw.generatorDraft !== undefined && !parsed.generatorDraft)
+          )
+            return fail();
           setState(parsed);
           lastSerialized.current = JSON.stringify(parsed);
         } catch {
-          setState(DEFAULT_WORKSPACE_STATE);
+          return fail();
         }
       }
-      setHydrated(true);
-    };
-    window.addEventListener('message', handleMessage);
-    parent.postMessage(
-      { pluginMessage: { type: 'get-workspace-storage', requestId: getRequestId.current } },
-      '*'
-    );
-    return () => window.removeEventListener('message', handleMessage);
-  }, []);
+      setRead('ready');
+    },
+  });
+
+  React.useEffect(() => {
+    submit({ type: 'get-workspace-storage', requestId: 'workspace-get' });
+  }, [submit]);
 
   React.useEffect(() => {
     if (!hydrated) return undefined;
@@ -243,7 +250,7 @@ export const WorkspaceProvider: React.FC<React.PropsWithChildren> = ({ children 
         {
           pluginMessage: {
             type: 'set-workspace-storage',
-            requestId: `workspace-set-${Date.now()}-${++saveSequence.current}`,
+            requestId: createLocalId('workspace-set'),
             value: serialized,
           },
         },
@@ -269,7 +276,54 @@ export const WorkspaceProvider: React.FC<React.PropsWithChildren> = ({ children 
 
   return (
     <WorkspaceContext.Provider value={{ state, hydrated, update, addRecentColor }}>
-      {children}
+      <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
+        {read === 'failed' && (
+          <div
+            role="alert"
+            style={{
+              padding: 24,
+              font: '13px/1.5 sans-serif',
+              color: 'var(--figma-color-text)',
+            }}
+          >
+            <strong>Couldn’t load your workspace.</strong>
+            <p>
+              Your saved work is untouched. Try again or work without saving preferences and drafts
+              until you reopen Teul.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setRead('loading');
+                submit({
+                  type: 'get-workspace-storage',
+                  requestId: createLocalId('workspace-get'),
+                });
+              }}
+            >
+              Retry
+            </button>{' '}
+            <button type="button" onClick={() => setRead('temporary')}>
+              Work without saving
+            </button>
+          </div>
+        )}
+        {read === 'temporary' && (
+          <div
+            role="status"
+            style={{ padding: 6, font: '12px sans-serif', color: 'var(--figma-color-text)' }}
+          >
+            Preferences and drafts won’t be saved this session.
+          </div>
+        )}
+        <div
+          hidden={read === 'failed'}
+          {...(read === 'loading' ? { inert: 'inert' } : {})}
+          style={{ flex: 1, minHeight: 0 }}
+        >
+          {children}
+        </div>
+      </div>
     </WorkspaceContext.Provider>
   );
 };

@@ -76,7 +76,7 @@ describe('historical color data loading', () => {
   it('requests each dataset on first use and retains both in the UI session', () => {
     act(() => root.render(<App />));
     expect(container.textContent).toContain('Loading Wada colors');
-    act(() => vi.runOnlyPendingTimers());
+    act(() => vi.advanceTimersByTime(0));
 
     const wadaRequest = postedRequests()[0];
     expect(wadaRequest).toMatchObject({
@@ -87,7 +87,7 @@ describe('historical color data loading', () => {
     expect(container.textContent).toContain('Hermosa Pink');
 
     act(() => libraryButton('Werner')?.click());
-    act(() => vi.runOnlyPendingTimers());
+    act(() => vi.advanceTimersByTime(0));
     const wernerRequest = postedRequests()[1];
     expect(wernerRequest).toMatchObject({ dataset: 'werner' });
     deliver(wernerRequest!, wernerColors);
@@ -98,13 +98,49 @@ describe('historical color data loading', () => {
     act(() => container.querySelector<HTMLButtonElement>('#main-colors-tab')?.click());
     expect(libraryButton('Wada')?.getAttribute('aria-pressed')).toBe('true');
     act(() => libraryButton('Werner')?.click());
-    act(() => vi.runOnlyPendingTimers());
+    act(() => vi.advanceTimersByTime(0));
     expect(postedRequests()).toHaveLength(2);
+  });
+
+  it('times out missing replies independently and accepts only each library’s latest read', () => {
+    act(() => root.render(<App />));
+    act(() => vi.advanceTimersByTime(1000));
+    act(() => libraryButton('Werner')!.click());
+    act(() => vi.advanceTimersByTime(4000));
+    const [firstWada, firstWerner] = postedRequests();
+    expect(container.textContent).toContain('Loading Werner colors');
+    act(() => libraryButton('Wada')!.click());
+
+    const retry = (library: string) => {
+      const button = Array.from(container.querySelectorAll('button')).find(
+        item => item.textContent === `Retry loading ${library} colors`
+      );
+      expect(button).toBeDefined();
+      act(() => button!.click());
+      return postedRequests().pop()!;
+    };
+
+    const nextWada = retry('Wada');
+    act(() => libraryButton('Werner')!.click());
+    act(() => vi.advanceTimersByTime(1000));
+    const nextWerner = retry('Werner');
+    deliver(firstWerner!, wernerColors);
+    expect(container.textContent).toContain('Loading Werner colors');
+    deliver(nextWerner, wernerColors);
+    expect(container.textContent).toContain('Snow White');
+    act(() => libraryButton('Wada')!.click());
+    deliver(firstWada!, wadaColors);
+    expect(container.textContent).toContain('Loading Wada colors');
+    deliver(nextWada, wadaColors);
+    act(() => vi.advanceTimersByTime(5000));
+    expect(container.textContent).toContain('Hermosa Pink');
+    act(() => libraryButton('Werner')!.click());
+    expect(container.textContent).toContain('Snow White');
   });
 
   it('fails closed on invalid data and exposes an accessible retry action', () => {
     act(() => root.render(<App />));
-    act(() => vi.runOnlyPendingTimers());
+    act(() => vi.advanceTimersByTime(0));
     const wadaRequest = postedRequests()[0];
     deliver(wadaRequest!, []);
 

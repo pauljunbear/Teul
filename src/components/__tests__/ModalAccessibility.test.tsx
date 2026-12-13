@@ -81,11 +81,14 @@ describe('modal accessibility', () => {
       '[aria-label="Close grid system guide"]'
     );
     const footerButton = Array.from(container.querySelectorAll('button')).find(
-      button => button.textContent === 'Got it!'
+      button => button.textContent === 'Done'
     );
 
     expect(dialog?.getAttribute('aria-modal')).toBe('true');
     expect(dialog?.getAttribute('aria-labelledby')).toBe('grid-system-guide-title');
+    expect(dialog?.textContent).toContain('Check the fit');
+    expect(dialog?.textContent).toContain('New Frame');
+    expect(dialog?.querySelector('[aria-expanded], details')).toBeNull();
     expect(document.activeElement).toBe(closeButton);
 
     act(() => footerButton?.focus());

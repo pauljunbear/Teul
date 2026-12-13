@@ -81,7 +81,7 @@ describe('grid catalog loading UI', () => {
       await act(async () => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
           input,
-          'Gerstner'
+          '  Gerstner  '
         );
         input.dispatchEvent(new Event('input', { bubbles: true }));
       });
@@ -94,11 +94,15 @@ describe('grid catalog loading UI', () => {
       await act(async () =>
         container.querySelector<HTMLButtonElement>('[data-preset-id]')!.click()
       );
-      expect(container.textContent).toContain(filtered[0].provenance!.adaptationNotes);
+      const source = container.querySelector('details');
+      expect(source?.open).toBe(false);
+      expect(source?.textContent).not.toContain('Original frame size only');
+      act(() => source?.querySelector('summary')?.click());
+      expect(source?.textContent).toContain(filtered[0].provenance!.adaptationNotes);
       expect(container.querySelector('a')?.getAttribute('href')).toBe(
         filtered[0].provenance!.sourceUrl
       );
-      expect(container.textContent).toContain('source-faithful canonical frame only');
+      expect(container.textContent).toContain('Original frame size only');
       const requestsBefore = requests().length;
       await act(async () => root.render(null));
       await act(async () => root.render(<GridLibrary isDark={false} />));

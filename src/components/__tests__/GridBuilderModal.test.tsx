@@ -71,7 +71,7 @@ describe('GridBuilderModal', () => {
       button => button.textContent === 'Advanced construction'
     );
     act(() => advanced?.click());
-    expect(container.textContent).toContain('Fits selected target 1440×900 · generated-geometry');
+    expect(container.textContent).toContain('Fits selected target 1440×900 · generated geometry');
     expect(container.querySelector('[aria-label="Grid construction preview"]')).not.toBeNull();
 
     const addNested = Array.from(container.querySelectorAll('button')).find(

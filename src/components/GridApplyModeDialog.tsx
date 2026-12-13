@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { useModalAccessibility } from '../lib/useModalAccessibility';
-import type { GridLinkedResourcePolicy } from '../types/grid';
+import type { PendingGridApplyChoice } from '../lib/useGridApplyController';
+import type { GridLinkedResourcePolicy, GridPreset } from '../types/grid';
 import { themeFor, type as typeScale } from '../lib/theme';
 import { buttonStyle } from './TeulUI';
 import {
@@ -13,24 +14,28 @@ import {
 
 interface GridApplyModeDialogProps {
   isDark: boolean;
-  targetCount: number;
-  existingGridCount: number;
-  linkedResourceCount?: number;
+  choice: PendingGridApplyChoice<GridPreset>;
   onChoose: (replaceExisting: boolean, linkedResourcePolicy: GridLinkedResourcePolicy) => void;
   onCancel: () => void;
 }
 
 export const GridApplyModeDialog: React.FC<GridApplyModeDialogProps> = ({
   isDark,
-  targetCount,
-  existingGridCount,
-  linkedResourceCount = 0,
+  choice,
   onChoose,
   onCancel,
 }) => {
   const modalRef = useModalAccessibility({ isOpen: true, onClose: onCancel });
   const theme = themeFor(isDark);
-  const [preserveLinks, setPreserveLinks] = React.useState(linkedResourceCount > 0);
+  const { source, selection, linkedResourceCount, existingGridCount } = choice;
+  const targetCount = selection.eligibleTargets.length;
+  const kind = source.construction?.realization.kind;
+  const drawsLayers = kind === 'generated-geometry' || kind === 'approximation';
+  // Native guides can only replace other guides. Generated grids replace both kinds.
+  const replaceCount = drawsLayers
+    ? existingGridCount
+    : selection.eligibleTargets.reduce((sum, target) => sum + target.layoutGridCount, 0);
+  const [preserveLinks, setPreserveLinks] = React.useState(linkedResourceCount > 0 && !drawsLayers);
   const policy: GridLinkedResourcePolicy = preserveLinks
     ? 'preserve-if-available'
     : 'replace-with-values';
@@ -54,14 +59,29 @@ export const GridApplyModeDialog: React.FC<GridApplyModeDialogProps> = ({
             ? 'Existing layout grids found'
             : existingGridCount > 0
               ? 'Choose how to apply this grid'
-              : 'Choose linked-resource behavior'}
+              : 'Apply captured grid'}
         </h2>
         <p style={gridDialogText(theme)}>
-          {existingGridCount > 0
-            ? `${existingGridCount} existing grid${existingGridCount === 1 ? '' : 's'} across ${targetCount} selected target${targetCount === 1 ? '' : 's'}.`
-            : `This captured grid contains ${linkedResourceCount} linked resource${linkedResourceCount === 1 ? '' : 's'}.`}
+          {replaceCount > 0 && (
+            <>
+              {replaceCount} {drawsLayers ? 'grid' : 'guide'}
+              {replaceCount === 1 ? '' : 's'} on {targetCount} selected target
+              {targetCount === 1 ? '' : 's'}.{' '}
+              {drawsLayers
+                ? 'Add keeps existing grids. Replace removes them.'
+                : 'Add keeps existing guides but detaches any grid style. Replace removes the guides and their style.'}{' '}
+            </>
+          )}
+          {replaceCount < existingGridCount && 'Teul construction layers will stay in place.'}
+          {linkedResourceCount > 0 &&
+            drawsLayers &&
+            ' This grid creates layers using numeric values. Style links cannot be kept.'}
+          {linkedResourceCount > 0 &&
+            !drawsLayers &&
+            !existingGridCount &&
+            'This grid uses linked styles or variables.'}
         </p>
-        {linkedResourceCount > 0 && (
+        {linkedResourceCount > 0 && !drawsLayers && (
           <label
             style={{
               display: 'flex',
@@ -81,31 +101,40 @@ export const GridApplyModeDialog: React.FC<GridApplyModeDialogProps> = ({
               style={{ width: '15px', height: '15px', margin: '1px 0 0', flex: 'none' }}
             />
             <span>
-              Preserve the captured grid style and variables. If a link is unavailable, Teul will
-              stop and ask you to use the captured numeric values instead.
+              Keep linked styles and variables.
+              {preserveLinks
+                ? ' Teul stops if a link is missing.'
+                : ' Teul will use the saved values.'}
+              {replaceCount > 0 && preserveLinks && ' Uncheck to add using saved values.'}
             </span>
           </label>
         )}
         <div style={gridDialogActions}>
-          <button type="button" onClick={onCancel} className="teul-hover" style={buttonStyle(theme)}>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="teul-hover"
+            style={buttonStyle(theme)}
+          >
             Cancel
           </button>
-          {existingGridCount > 0 && (
+          {replaceCount > 0 && (
             <button
               type="button"
+              disabled={preserveLinks}
               onClick={() => onChoose(false, policy)}
               className="teul-hover"
-              style={buttonStyle(theme)}
+              style={buttonStyle(theme, 'primary')}
             >
               Add
             </button>
           )}
           <button
             type="button"
-            onClick={() => onChoose(existingGridCount > 0, policy)}
-            style={buttonStyle(theme, 'primary')}
+            onClick={() => onChoose(replaceCount > 0, policy)}
+            style={buttonStyle(theme, replaceCount > 0 ? 'secondary' : 'primary')}
           >
-            {existingGridCount > 0 ? 'Replace' : 'Apply'}
+            {replaceCount > 0 ? 'Replace' : 'Apply'}
           </button>
         </div>
       </div>

@@ -14,6 +14,8 @@ npm --prefix web run dev
 
 ## Choose colors in context
 
+In **Create**, choose **Product system** for an interface preview or **Color scales** for individual shades. **Accent and neutrals** holds optional product settings. Open **Try a sample chart** to start with sample colors.
+
 In **Create → Color scales**, the example chart shows every generated family with all twelve numbered shades. Click a chart color to identify its scale, choose a shade, then **Keep this** or select several families and **Keep selected**. Light and dark decisions are separate. Changing a kept shade returns only that choice to draft. **Save** retains the choices with the palette in **Library → Saved**; **Chart CSS** and **Chart JSON** export the displayed assignments, including their decision state. Existing full-scale exports remain available below.
 
 **Try softer study** and **Original study** load a synthetic six-color example study. Its colors are invented test values, not any brand's tokens or an automatically generated brand recommendation. Custom values use Teul authored scales; exact Radix values remain separately labeled. “Keep” records a design choice, not an accessibility certification. The chart reports each mark's contrast against its actual track and keeps category labels and values visible.

@@ -23,10 +23,27 @@ try {
     await expect(page.getByRole('tab', { name: 'Guidelines', exact: true })).toHaveCount(0);
     checks.push('Normal production build keeps Guidelines disabled');
   }
-  const generate = page.getByRole('button', { name: 'Generate system', exact: true });
+  const generate = page.getByRole('button', { name: /^Generate (system|scales)$/ });
   await expect(page.locator('.product-result')).toBeVisible();
   await expect(generate).toBeEnabled();
+  await expect(generate).toHaveText('Generate system');
+  const options = page.getByText('Accent and neutrals', { exact: true });
+  const purpose = page.getByLabel('Use the accent', { exact: true });
+  await expect(purpose).toBeHidden();
+  await options.press('Enter');
+  await purpose.selectOption('exact-accent');
+  await options.press('Space');
+  await expect(purpose).toBeHidden();
+  await expect(page.getByText(/Some colors may fail contrast checks/)).toBeVisible();
+  await options.press('Enter');
+  await purpose.selectOption('product-ui');
+  await expect(page.getByLabel('Supporting neutrals')).toBeEnabled();
+  await options.press('Enter');
+  checks.push(
+    'Accent options work by keyboard and the exact-color warning remains visible when closed'
+  );
   await page.getByRole('combobox', { name: 'Create', exact: true }).selectOption('scales');
+  await expect(generate).toHaveText('Generate scales');
   await expect(page.locator('.source-swatch')).toHaveCount(2);
   await page.screenshot({ path: path.join(evidence, 'desktop.png'), fullPage: true });
   await page.getByRole('button', { name: 'Dark mode', exact: true }).click();
@@ -112,6 +129,13 @@ try {
   await page.getByRole('textbox', { name: 'Foreground color', exact: true }).fill('#000000');
   await expect(page.locator('.ratio-result strong')).toHaveText('1.00:1');
   await expect(page.locator('.contrast-result .fail')).toHaveCount(3);
+  await expect(page.locator('.contrast-verdict')).toContainText('fails WCAG AA');
+  await page.getByRole('textbox', { name: 'Foreground color', exact: true }).fill('#6F7975');
+  await page.getByRole('textbox', { name: 'Background color', exact: true }).fill('#FFFFFF');
+  await expect(page.locator('.ratio-result strong')).toHaveText('<4.50:1');
+  await expect(page.locator('.contrast-verdict')).toContainText('large text only');
+  await page.getByText('What counts as large text?', { exact: true }).press('Enter');
+  await expect(page.getByText(/At least 24px regular/)).toBeVisible();
   checks.push('Contrast passes white/black and fails identical colors');
 
   await page.setViewportSize({ width: 390, height: 844 });

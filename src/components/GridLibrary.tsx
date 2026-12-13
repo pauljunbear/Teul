@@ -70,8 +70,8 @@ export const GridLibrary: React.FC<GridLibraryProps> = ({ isDark }) => {
       preset => selectedCategory === 'all' || preset.category === selectedCategory
     );
 
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
+    const query = searchQuery.trim().toLowerCase();
+    if (query) {
       presets = presets.filter(
         p =>
           p.name.toLowerCase().includes(query) ||
@@ -151,7 +151,10 @@ export const GridLibrary: React.FC<GridLibraryProps> = ({ isDark }) => {
             aria-label="Search grids"
             placeholder="Search grids..."
             value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
+            onChange={e => {
+              setSearchQuery(e.target.value);
+              setSelectedPreset(null);
+            }}
             style={{ ...inputStyle(theme), flex: 1 }}
           />
           <button
@@ -163,7 +166,7 @@ export const GridLibrary: React.FC<GridLibraryProps> = ({ isDark }) => {
             className="teul-hover"
             style={buttonStyle(theme)}
           >
-            Clear
+            Clear grids
           </button>
         </div>
 
@@ -184,16 +187,16 @@ export const GridLibrary: React.FC<GridLibraryProps> = ({ isDark }) => {
                 className={isActive ? 'grid-category-btn' : 'grid-category-btn teul-hover'}
                 aria-pressed={isActive}
                 disabled={!catalog}
-                title={cat.description}
+                title={count === undefined ? cat.description : `${cat.description} (${count})`}
                 onClick={() => {
                   setSelectedCategory(cat.id);
                   setSelectedPreset(null);
                 }}
                 style={{
                   minHeight: '28px',
-                  padding: '0 10px',
+                  padding: '0 8px',
                   borderRadius: '14px',
-                  border: `1px solid ${isActive ? theme.text : theme.border}`,
+                  border: 'none',
                   backgroundColor: isActive ? theme.text : 'transparent',
                   color: isActive ? theme.bg : theme.textMuted,
                   cursor: 'pointer',
@@ -206,10 +209,7 @@ export const GridLibrary: React.FC<GridLibraryProps> = ({ isDark }) => {
                   gap: '5px',
                 }}
               >
-                <span>{cat.name}</span>
-                <span style={{ opacity: 0.7, fontVariantNumeric: 'tabular-nums' }}>
-                  {count ?? '–'}
-                </span>
+                {cat.name}
               </button>
             );
           })}
@@ -284,7 +284,7 @@ export const GridLibrary: React.FC<GridLibraryProps> = ({ isDark }) => {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 128px), 1fr))',
                 gap: '8px',
                 alignItems: 'stretch',
               }}
@@ -362,9 +362,7 @@ export const GridLibrary: React.FC<GridLibraryProps> = ({ isDark }) => {
       {gridController.pendingChoice && (
         <GridApplyModeDialog
           isDark={isDark}
-          targetCount={gridController.pendingChoice.selection.eligibleTargets.length}
-          existingGridCount={gridController.pendingChoice.existingGridCount}
-          linkedResourceCount={gridController.pendingChoice.linkedResourceCount}
+          choice={gridController.pendingChoice}
           onChoose={gridController.chooseApply}
           onCancel={gridController.cancelApplyChoice}
         />

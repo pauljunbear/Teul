@@ -3,7 +3,7 @@ import type { GridConfig, GridPreset } from '../types/grid';
 import type { GridFitAggregateAnalysis } from '../lib/gridFit';
 import { getPresetApplicationMode, parseAspectRatio } from '../lib/figmaGrids';
 import { themeFor, type ThemeTokens, type as typeScale } from '../lib/theme';
-import { BottomSheet, buttonStyle } from './TeulUI';
+import { BottomSheet, buttonStyle, Disclosure } from './TeulUI';
 import { GridPreview } from './GridPreview';
 
 /**
@@ -103,19 +103,19 @@ export function previewBox(
   return { width: Math.round(width), height: Math.round(height) };
 }
 
-/** Application-mode wording, unchanged from the former detail panel. */
+/** Sizing constraints stay visible before applying a preset. */
 export function presetApplicationText(preset: GridPreset): string | null {
   if (!preset.referenceDimensions) return null;
   const mode = getPresetApplicationMode(preset);
   const label =
     mode === 'canonical-only'
-      ? 'source-faithful canonical frame only'
+      ? 'Original frame size only'
       : mode === 'responsive-width'
-        ? `responsive width ${preset.responsiveWidth?.min}-${preset.responsiveWidth?.max ?? '∞'}px; height unconstrained`
+        ? `Width ${preset.responsiveWidth?.min}–${preset.responsiveWidth?.max ?? '∞'}px · Any height`
         : mode === 'scale-from-reference'
-          ? 'scaled from reference frame'
-          : 'fixed measurements';
-  return `Application: ${label} · ${preset.referenceDimensions.width}×${preset.referenceDimensions.height}px preview`;
+          ? 'Scales with the frame'
+          : 'Fixed measurements';
+  return `${label} · ${preset.referenceDimensions.width}×${preset.referenceDimensions.height}px preview`;
 }
 
 export const fitTone = (theme: ThemeTokens, status: 'fit' | 'warning' | 'fail') =>
@@ -187,6 +187,7 @@ export const GridPresetSheet: React.FC<GridPresetSheetProps> = ({
               fontSize: typeScale.title,
               fontWeight: 600,
               lineHeight: 1.25,
+              overflowWrap: 'anywhere',
               letterSpacing: '-0.01em',
             }}
           >
@@ -202,9 +203,6 @@ export const GridPresetSheet: React.FC<GridPresetSheetProps> = ({
           >
             {[gridSummary(preset.config), preset.aspectRatio].filter(Boolean).join(' · ')}
           </p>
-          {preset.tags.length > 0 && (
-            <p style={{ ...muted, marginTop: '2px' }}>{preset.tags.slice(0, 4).join(', ')}</p>
-          )}
         </div>
       </div>
 
@@ -219,53 +217,39 @@ export const GridPresetSheet: React.FC<GridPresetSheetProps> = ({
         {preset.description}
       </p>
 
-      {preset.provenance && (
-        <div style={{ ...muted, marginTop: '6px' }}>
-          <div>
-            <strong style={{ fontWeight: 600 }}>
-              {preset.provenance.classification
-                .replace(/-/g, ' ')
-                .replace(/^./, first => first.toUpperCase())}
-              :
-            </strong>{' '}
-            {preset.provenance.adaptationNotes}
-          </div>
-          <div>
-            Source: {preset.provenance.source} · evidence:{' '}
-            {preset.provenance.evidence.replace(/-/g, ' ')}
-          </div>
-          {preset.provenance.sourceUrl && (
-            <a
-              href={preset.provenance.sourceUrl}
-              target="_blank"
-              rel="noreferrer"
-              style={{ color: theme.text }}
-            >
-              Open source reference
-            </a>
-          )}
-          {applicationText && <div>{applicationText}</div>}
-        </div>
-      )}
+      {applicationText && <p style={{ ...muted, marginTop: '4px' }}>{applicationText}</p>}
 
       {fit && (
         <div
           role={fit.status === 'fail' ? 'alert' : 'status'}
           style={{
             marginTop: '10px',
-            padding: '8px 10px',
+            padding: fit.status === 'fit' ? 0 : '8px 10px',
+            overflowWrap: 'anywhere',
             borderRadius: '8px',
-            backgroundColor: theme.inputBg,
+            backgroundColor:
+              fit.status === 'fail'
+                ? theme.errorBg
+                : fit.status === 'warning'
+                  ? theme.warnBg
+                  : undefined,
             color: theme.textMuted,
             fontSize: typeScale.meta,
             lineHeight: 1.45,
           }}
         >
           <strong style={{ color: fitTone(theme, fit.status), fontWeight: 600 }}>
-            {fit.status.toUpperCase()} across {fit.targetCount}{' '}
-            {fit.targetCount === 1 ? 'target' : 'targets'}
+            {fit.status === 'fit'
+              ? fit.targetCount === 1
+                ? 'Fits selection'
+                : `Fits all ${fit.targetCount} targets`
+              : fit.status === 'warning'
+                ? 'Check fit'
+                : 'Doesn’t fit'}
           </strong>
-          {fit.representative.frame.name && <span> · worst: {fit.representative.frame.name}</span>}
+          {fit.targetCount > 1 && fit.representative.frame.name && (
+            <span> · {fit.representative.frame.name}</span>
+          )}
           {fit.representative.columns && (
             <span> · {fit.representative.columns.sectionSize.toFixed(1)}px columns</span>
           )}
@@ -283,7 +267,7 @@ export const GridPresetSheet: React.FC<GridPresetSheetProps> = ({
             <ul style={{ margin: '5px 0 0', paddingLeft: '16px' }}>
               {fit.representative.recommendations.map(recommendation => (
                 <li key={`${recommendation.axis}-${recommendation.action}`}>
-                  Recommendation: {recommendation.message}
+                  {recommendation.message}
                 </li>
               ))}
             </ul>
@@ -296,19 +280,24 @@ export const GridPresetSheet: React.FC<GridPresetSheetProps> = ({
           type="button"
           onClick={onApply}
           disabled={!canApply}
-          style={{ ...buttonStyle(theme, 'primary', { grow: true }), minWidth: '160px' }}
+          style={{
+            ...buttonStyle(theme, canApply ? 'primary' : 'secondary', { grow: true }),
+            minWidth: '120px',
+          }}
         >
-          {fit?.status === 'fail'
-            ? 'Cannot apply'
-            : targetCount === 1 && targetName
-              ? `Apply to ${targetName}`
-              : 'Apply'}
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {fit?.status === 'fail'
+              ? 'Cannot apply'
+              : targetCount === 1 && targetName
+                ? `Apply to ${targetName}`
+                : 'Apply'}
+          </span>
         </button>
         <button
           type="button"
           onClick={onCreateFrame}
           className="teul-hover"
-          style={buttonStyle(theme)}
+          style={buttonStyle(theme, canApply ? 'secondary' : 'primary')}
         >
           New Frame
         </button>
@@ -323,6 +312,43 @@ export const GridPresetSheet: React.FC<GridPresetSheetProps> = ({
           Save
         </button>
       </div>
+      {(preset.provenance || preset.tags.length > 0) && (
+        <div style={{ marginTop: '10px', overflowWrap: 'anywhere' }}>
+          <Disclosure key={preset.id} isDark={isDark} summary="Source and tags">
+            {preset.provenance && (
+              <div style={{ ...muted, marginTop: '6px' }}>
+                <div>
+                  <strong style={{ fontWeight: 600 }}>
+                    {preset.provenance.classification
+                      .replace(/-/g, ' ')
+                      .replace(/^./, first => first.toUpperCase())}
+                    :
+                  </strong>{' '}
+                  {preset.provenance.adaptationNotes}
+                </div>
+                <div>
+                  Source: {preset.provenance.source} · evidence:{' '}
+                  {preset.provenance.evidence.replace(/-/g, ' ')}
+                </div>
+                {preset.provenance.sourceUrl && (
+                  <a
+                    href={preset.provenance.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ color: theme.text }}
+                  >
+                    Open source reference
+                  </a>
+                )}
+              </div>
+            )}
+
+            {preset.tags.length > 0 && (
+              <p style={{ ...muted, marginTop: '6px' }}>{preset.tags.join(', ')}</p>
+            )}
+          </Disclosure>
+        </div>
+      )}
     </BottomSheet>
   );
 };

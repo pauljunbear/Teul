@@ -685,7 +685,10 @@ figma.ui.onmessage = async (msg: unknown) => {
     };
     try {
       const value = await figma.clientStorage.getAsync(WORKSPACE_STORAGE_KEY);
-      result.value = typeof value === 'string' ? value : null;
+      if (value != null && typeof value !== 'string') {
+        throw new Error('The saved workspace has an unsupported format.');
+      }
+      result.value = value ?? null;
     } catch (error) {
       result.success = false;
       result.error = error instanceof Error ? error.message : 'Failed to load workspace';

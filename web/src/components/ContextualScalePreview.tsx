@@ -41,8 +41,8 @@ export default function ContextualScalePreview({
 }) {
   const id = useId();
   const [selected, setSelected] = useState<string[]>([]);
-  const [message, setMessage] = useState('');
   const rows = choices[mode];
+  const keptCount = rows.filter(row => row.kept).length;
   const { background, track } = chartSurfaces[mode];
   const study = [exampleChartStudy.original, exampleChartStudy.softer].some(
     colors => colors.join(',') === system.sourceColors.join(',')
@@ -51,12 +51,6 @@ export default function ContextualScalePreview({
     study
       ? exampleChartStudy.labels[Number(system.families[index].id.split('-')[1]) - 1]
       : system.families[index].name;
-  const keep = (familyIds: string[]) => {
-    onChange(keepChartChoices(choices, mode, familyIds));
-    setMessage(
-      `${familyIds.length} ${familyIds.length === 1 ? 'choice' : 'choices'} kept for this ${mode} chart. Save the palette to retain them on this device.`
-    );
-  };
   function deliver(format: 'css' | 'json') {
     try {
       downloadText(
@@ -72,11 +66,8 @@ export default function ContextualScalePreview({
     <section className="contextual-scales" aria-labelledby={`${id}-heading`}>
       <div className="contextual-heading">
         <div>
-          <h2 id={`${id}-heading`}>Choose colors in context</h2>
-          <p>
-            Click a chart color, then try a numbered shade. Keep individual choices or select
-            several.
-          </p>
+          <h2 id={`${id}-heading`}>Try shades on a chart</h2>
+          <p>Pick a bar, then choose a numbered shade.</p>
         </div>
         <div className="mode-switch" role="group" aria-label="Chart mode">
           <Button
@@ -157,8 +148,8 @@ export default function ContextualScalePreview({
           </div>
           <p className="contextual-note">
             {system.method === 'radix'
-              ? 'Published Radix values. Choose any step for this chart.'
-              : 'Custom scales · originals stay at 9. These are not published Radix colors.'}
+              ? 'Published Radix colors.'
+              : 'Teul builds each scale around your color at step 9.'}
           </p>
           {rows.map((row, index) => {
             const family = system.families[index];
@@ -205,7 +196,6 @@ export default function ContextualScalePreview({
                       onClick={() => {
                         onChange(chooseChartStep(choices, mode, family.id, step + 1));
                         onInspect(index, step);
-                        setMessage(`${label(index)} now uses step ${step + 1}.`);
                       }}
                     >
                       {step + 1}
@@ -222,9 +212,7 @@ export default function ContextualScalePreview({
                     disabled={disabled}
                     aria-label={`${row.kept ? 'Unkeep' : 'Keep'} ${label(index)} step ${row.step}`}
                     onClick={() =>
-                      row.kept
-                        ? onChange(keepChartChoices(choices, mode, [family.id], false))
-                        : keep([family.id])
+                      onChange(keepChartChoices(choices, mode, [family.id], !row.kept))
                     }
                   >
                     {row.kept && <Check size={13} />} {row.kept ? 'Kept' : 'Keep this'}
@@ -238,20 +226,19 @@ export default function ContextualScalePreview({
               variant="outline"
               size="sm"
               disabled={disabled || !selected.length}
-              onClick={() => keep(selected)}
+              onClick={() => onChange(keepChartChoices(choices, mode, selected))}
             >
               Keep selected ({selected.length})
             </Button>
             <span>
-              {rows.filter(row => row.kept).length} of {rows.length} kept
+              {keptCount} of {rows.length} kept
             </span>
           </div>
         </div>
       </div>
       <div className="contextual-footer">
         <p className="contextual-note">
-          Keep records your choice for this chart. Contrast is separate; labels and values stay
-          visible. Save retains both modes.
+          Keep marks a choice, even if contrast is low. Save stores both modes.
         </p>
         <div>
           <Button variant="outline" size="sm" disabled={disabled} onClick={() => deliver('css')}>
@@ -264,8 +251,10 @@ export default function ContextualScalePreview({
         </div>
       </div>
       {study && <p className="contextual-note">{exampleChartStudy.disclosure}</p>}
-      <p className="contextual-message" role="status">
-        {message}
+      <p className="contextual-message sr-only" role="status">
+        {label(activeIndex)} uses step {rows[activeIndex].step} in {mode} mode.{' '}
+        {keptCount > 0 &&
+          `${keptCount} ${keptCount === 1 ? 'choice' : 'choices'} kept for this chart.`}
       </p>
     </section>
   );

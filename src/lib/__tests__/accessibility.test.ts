@@ -13,6 +13,7 @@ import {
   getWCAGContrast,
   getWCAGContrastHex,
   getWCAGRating,
+  formatContrastValue,
   getAccessibleTextColor,
   getAPCAContrast,
   getAPCAUseCase,
@@ -89,6 +90,20 @@ describe('document color-profile boundary', () => {
 // ============================================
 // WCAG Contrast Tests
 // ============================================
+
+describe('formatContrastValue', () => {
+  it.each([3, 4.5, 7])(
+    'keeps values just under %s distinguishable at both precisions',
+    threshold => {
+      for (const digits of [1, 2]) {
+        expect(formatContrastValue(threshold - 0.001, digits)).toBe(
+          '<' + threshold.toFixed(digits)
+        );
+        expect(formatContrastValue(threshold, digits)).toBe(threshold.toFixed(digits));
+      }
+    }
+  );
+});
 
 describe('getWCAGContrast', () => {
   it('returns 21:1 for black on white', () => {

@@ -103,6 +103,14 @@ describe('GridLibrary detail sheet', () => {
     const newFrame = buttons.find(button => button.textContent === 'New Frame');
     const save = buttons.find(button => button.textContent === 'Save');
     expect(apply?.disabled).toBe(false);
+    expect(apply?.closest('details')).toBeNull();
+    expect(sheet?.querySelector('[role="status"]')?.textContent).toContain('Fits selection');
+    expect(card?.textContent).not.toContain(' · fit');
+    const source = sheet?.querySelector('details');
+    expect(source?.open).toBe(false);
+    act(() => source?.querySelector('summary')?.click());
+    expect(source?.open).toBe(true);
+    expect(source?.textContent).toContain('Source:');
     expect(newFrame).toBeDefined();
     expect(save?.getAttribute('aria-label')).toBe('Save grid to My Grids collection');
 

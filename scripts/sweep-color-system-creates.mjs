@@ -105,7 +105,11 @@ const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 560, height: 720 } });
 const pageErrors = [];
 page.on('pageerror', error => pageErrors.push(error.message));
-await page.exposeFunction('__teulBackend', message => backend(message));
+const workspace = Promise.withResolvers();
+await page.exposeFunction('__teulBackend', async message => {
+  if (message?.type === 'get-workspace-storage') await workspace.promise;
+  return backend(message);
+});
 await page.addInitScript(() => {
   const deliver = pluginMessage =>
     window.dispatchEvent(new MessageEvent('message', { data: { pluginMessage }, source: window }));
@@ -116,6 +120,21 @@ await page.addInitScript(() => {
   };
 });
 await page.goto(`file://${path.join(rootDir, process.env.TEUL_DIST_DIR || 'dist', 'ui.html')}`);
+
+// Exercise a real pointer before storage replies. Chromium gives inert a boolean DOM property.
+const checkTab = page.locator('#main-a11y-tab');
+const bounds = await checkTab.boundingBox();
+if (!bounds) throw new Error('Check tab unavailable for the workspace loading test.');
+await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+if ((await checkTab.getAttribute('aria-selected')) !== 'false') {
+  await browser.close();
+  throw new Error('A click changed tabs before the workspace loaded.');
+}
+workspace.resolve();
+await page.getByRole('tab', { name: 'Check', exact: true }).click();
+await page.getByRole('button', { name: 'Use selection' }).waitFor();
+await page.getByRole('tab', { name: 'Color', exact: true }).click();
+console.log('Workspace ignored a click during loading and accepted navigation after loading.');
 
 const button = name => page.getByRole('button', { name, exact: true });
 async function toColors() {

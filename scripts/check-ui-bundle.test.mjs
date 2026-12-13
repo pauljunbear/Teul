@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const {
@@ -42,7 +43,7 @@ function runCheck(relativeDistDir, uiBytes) {
     mkdirSync(dist, { recursive: true });
     writeFileSync(join(dist, 'ui.html'), Buffer.alloc(uiBytes, 0x20));
     // TEUL_DIST_DIR may be absolute; the script resolves it against the repo root.
-    const result = spawnSync(process.execPath, [new URL('./check-ui-bundle.js', import.meta.url).pathname], {
+    const result = spawnSync(process.execPath, [fileURLToPath(new URL('./check-ui-bundle.js', import.meta.url))], {
       env: { ...process.env, TEUL_DIST_DIR: join(root, relativeDistDir) },
       encoding: 'utf8',
     });

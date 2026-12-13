@@ -120,6 +120,22 @@ describe('backend saved-grid storage bridge', () => {
     });
   });
 
+  it('distinguishes an absent workspace from an unreadable saved value', async () => {
+    getAsync.mockResolvedValueOnce(undefined).mockResolvedValueOnce({ version: 2 });
+    await import('../../code');
+    const onmessage = figma.ui.onmessage as (message: unknown) => Promise<void>;
+
+    await onmessage({ type: 'get-workspace-storage', requestId: 'new' });
+    await onmessage({ type: 'get-workspace-storage', requestId: 'unreadable' });
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ requestId: 'new', success: true, value: null })
+    );
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ requestId: 'unreadable', success: false })
+    );
+    expect(setAsync).not.toHaveBeenCalled();
+  });
+
   it('routes versioned workspace preferences through a separate clientStorage key', async () => {
     getAsync.mockResolvedValue('{"version":1,"activeTab":"grids"}');
     await import('../../code');

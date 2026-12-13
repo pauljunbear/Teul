@@ -1,9 +1,14 @@
 import * as React from 'react';
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import { analyzeContrast, type ContrastResult, type APCAUseCase } from '../lib/accessibility';
+import { useState, useMemo } from 'react';
+import {
+  analyzeContrast,
+  formatContrastValue,
+  type ContrastResult,
+  type APCAUseCase,
+} from '../lib/accessibility';
 import { simulateCVDHex, CVD_INFO, type CVDType } from '../lib/colorBlindness';
-import { validatePluginToUIMessage } from '../lib/messageValidation';
-import { consumeRequestId, createRequestId } from '../lib/requestId';
+import { usePluginOperation } from '../lib/usePluginOperation';
+import { createLocalId } from '../lib/requestId';
 import { useOptionalWorkspaceState } from '../lib/workspaceState';
 import type { NormalizedDocumentColorProfile } from '../types/messages';
 import { themeFor, type ThemeTokens, type as typeScale } from '../lib/theme';
@@ -78,6 +83,7 @@ const ColorField: React.FC<{
   theme: ThemeTokens;
 }> = ({ label, value, onChange, theme }) => {
   const hexId = React.useId();
+  const [focused, setFocused] = useState(false);
   return (
     <div
       style={{
@@ -92,11 +98,15 @@ const ColorField: React.FC<{
     >
       <label htmlFor={hexId}>{label}</label>
       <span
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         style={{
           display: 'flex',
           alignItems: 'center',
           gap: '6px',
           height: '32px',
+          outline: focused ? `2px solid ${theme.focus}` : undefined,
+          outlineOffset: '2px',
           padding: '0 6px',
           border: `1px solid ${theme.border}`,
           borderRadius: '8px',
@@ -167,12 +177,10 @@ export const AccessibilityTab: React.FC<AccessibilityTabProps> = ({
 
   const [foreground, setForeground] = useState('#1a1a1a');
   const [background, setBackground] = useState('#ffffff');
-  const [selectionPending, setSelectionPending] = useState(false);
   const [selectionStatus, setSelectionStatus] = useState<{
     success: boolean;
     message: string;
   } | null>(null);
-  const latestSelectionRequest = useRef<string | null>(null);
 
   const [cvdType, setCvdType] = useState<CVDType>('deuteranopia');
   const [severity, setSeverity] = useState(100);
@@ -184,55 +192,41 @@ export const AccessibilityTab: React.FC<AccessibilityTabProps> = ({
     '#ff00ff', // Magenta
   ]);
 
-  useEffect(() => {
-    const handleMessage = (event: MessageEvent<{ pluginMessage?: unknown }>) => {
-      const validation = validatePluginToUIMessage(event.data?.pluginMessage);
-      if (!validation.valid || validation.message.type !== 'accessibility-selection-result') {
+  const selectionUnavailable = () =>
+    setSelectionStatus({ success: false, message: 'Could not read the selection. Try again.' });
+  const selection = usePluginOperation({
+    resultType: 'accessibility-selection-result',
+    timeoutMs: 5000,
+    onTimeout: selectionUnavailable,
+    onSubmitError: selectionUnavailable,
+    onResult(message) {
+      if (!message.success) {
+        setSelectionStatus({ success: false, message: message.error });
         return;
       }
+      setForeground(message.foreground);
+      setBackground(message.background);
+      setSelectionStatus({
+        success: true,
+        message: `${message.foregroundSource} on ${message.backgroundSource} · sRGB document`,
+      });
+    },
+  });
 
-      const message = validation.message;
-      if (message.requestId !== latestSelectionRequest.current) return;
-      if (!consumeRequestId(message.requestId)) return;
-      latestSelectionRequest.current = null;
-
-      setSelectionPending(false);
-      if (message.success) {
-        setForeground(message.foreground);
-        setBackground(message.background);
-        const sources = `${message.foregroundSource} on ${message.backgroundSource}`;
-        setSelectionStatus({ success: true, message: `${sources} · sRGB document` });
-      } else {
-        setSelectionStatus({
-          success: false,
-          message: message.error,
-        });
-      }
-    };
-
-    window.addEventListener('message', handleMessage);
-    return () => {
-      window.removeEventListener('message', handleMessage);
-      if (latestSelectionRequest.current) {
-        consumeRequestId(latestSelectionRequest.current);
-        latestSelectionRequest.current = null;
-      }
-    };
-  }, []);
-
-  const handleUseSelection = useCallback(() => {
-    if (latestSelectionRequest.current) {
-      consumeRequestId(latestSelectionRequest.current);
-    }
-    const requestId = createRequestId('accessibility-selection');
-    latestSelectionRequest.current = requestId;
-    setSelectionPending(true);
+  const handleUseSelection = () => {
     setSelectionStatus(null);
-    parent.postMessage(
-      { pluginMessage: { type: 'get-selection-for-accessibility', requestId } },
-      '*'
-    );
-  }, []);
+    selection.submit({
+      type: 'get-selection-for-accessibility',
+      requestId: createLocalId('accessibility-selection'),
+    });
+  };
+
+  const editPair = (text: string, surface: string) => {
+    selection.cancel();
+    setSelectionStatus(null);
+    setForeground(text);
+    setBackground(surface);
+  };
 
   const contrastResult = useMemo<ContrastResult | null>(() => {
     try {
@@ -264,11 +258,19 @@ export const AccessibilityTab: React.FC<AccessibilityTabProps> = ({
     [testColors, cvdType, isAnomaly, anomalySeverity]
   );
 
-  const results = contrastResult
+  const wcag = contrastResult?.wcag;
+  const verdict = !wcag
+    ? { text: 'Enter two six-digit hex colors.', color: theme.textMuted }
+    : wcag.aa
+      ? { text: 'Passes AA for body text', color: theme.ok }
+      : wcag.aaLarge
+        ? { text: 'Passes AA for large text only', color: theme.warnText }
+        : { text: 'Fails AA even for large text', color: theme.no };
+  const results = wcag
     ? [
-        { label: 'Body text, AA', pass: contrastResult.wcag.aa, need: '4.5:1' },
-        { label: 'Body text, AAA', pass: contrastResult.wcag.aaa, need: '7:1' },
-        { label: 'Large text, AA', pass: contrastResult.wcag.aaLarge, need: '3:1' },
+        { label: 'Body text, AA', pass: wcag.aa, need: '4.5:1' },
+        { label: 'Body text, AAA', pass: wcag.aaa, need: '7:1' },
+        { label: 'Large text, AA', pass: wcag.aaLarge, need: '3:1' },
       ]
     : [];
 
@@ -291,7 +293,6 @@ export const AccessibilityTab: React.FC<AccessibilityTabProps> = ({
         boxSizing: 'border-box',
       }}
     >
-      {/* Answer first: the pair itself, the ratio and three plain results. */}
       <div
         data-teul-contrast-sample=""
         aria-label={`Sample: ${foreground} text on ${background}`}
@@ -333,7 +334,7 @@ export const AccessibilityTab: React.FC<AccessibilityTabProps> = ({
           marginTop: '14px',
         }}
       >
-        <div>
+        <div aria-live="polite" aria-atomic="true">
           <span
             data-teul-contrast-ratio=""
             style={{
@@ -345,24 +346,32 @@ export const AccessibilityTab: React.FC<AccessibilityTabProps> = ({
               fontVariantNumeric: 'tabular-nums',
             }}
           >
-            {contrastResult ? `${contrastResult.wcag.ratio.toFixed(2)}:1` : '—'}
+            {wcag ? `${formatContrastValue(wcag.ratio)}:1` : '—'}
           </span>
-          <span style={{ ...paragraph, display: 'block', marginTop: '4px' }}>
-            {contrastResult
-              ? 'WCAG 2.2 contrast ratio'
-              : 'Enter two six-digit hex colors to check them.'}
+          <span
+            style={{
+              display: 'block',
+              marginTop: '6px',
+              fontSize: typeScale.body,
+              fontWeight: 600,
+              lineHeight: 1.4,
+              color: verdict.color,
+            }}
+          >
+            {verdict.text}
           </span>
         </div>
         <button
           type="button"
           onClick={handleUseSelection}
-          disabled={selectionPending}
+          disabled={selection.pending}
           style={{
             ...buttonStyle(theme, 'primary'),
-            cursor: selectionPending ? 'wait' : 'pointer',
+            minWidth: '116px',
+            cursor: selection.pending ? 'wait' : 'pointer',
           }}
         >
-          {selectionPending ? 'Reading…' : 'Use selection'}
+          {selection.pending ? 'Reading…' : 'Use selection'}
         </button>
       </div>
 
@@ -371,7 +380,7 @@ export const AccessibilityTab: React.FC<AccessibilityTabProps> = ({
           isDark={isDark}
           tone={selectionStatus.success ? 'ok' : 'error'}
           role={selectionStatus.success ? 'status' : 'alert'}
-          style={{ marginTop: '10px' }}
+          style={{ marginTop: '10px', overflowWrap: 'anywhere' }}
         >
           {selectionStatus.message}
         </Notice>
@@ -382,76 +391,30 @@ export const AccessibilityTab: React.FC<AccessibilityTabProps> = ({
         </Notice>
       )}
 
-      {contrastResult && (
-        <div
-          role="group"
-          aria-label="WCAG 2.2 pair thresholds"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-            gap: '8px',
-            marginTop: '12px',
-          }}
-        >
-          {results.map(result => (
-            <div
-              key={result.label}
-              data-teul-wcag-result={result.pass ? 'pass' : 'fail'}
-              style={{
-                padding: '9px 10px',
-                borderRadius: '10px',
-                border: `1px solid ${theme.border}`,
-              }}
-            >
-              <strong
-                style={{
-                  display: 'block',
-                  color: result.pass ? theme.ok : theme.no,
-                  fontSize: typeScale.emphasis,
-                  fontWeight: 600,
-                  lineHeight: 1.25,
-                }}
-              >
-                {result.pass ? 'Passes' : 'Fails'}
-              </strong>
-              <span style={{ display: 'block', color: theme.textMuted, fontSize: typeScale.meta }}>
-                {result.label}
-              </span>
-              <span
-                style={{
-                  display: 'block',
-                  color: theme.textMuted,
-                  fontSize: typeScale.meta,
-                  fontVariantNumeric: 'tabular-nums',
-                }}
-              >
-                needs {result.need}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: '8px', marginTop: '14px' }}>
-        <ColorField label="Text" value={foreground} onChange={setForeground} theme={theme} />
+        <ColorField
+          label="Text"
+          value={foreground}
+          onChange={text => editPair(text, background)}
+          theme={theme}
+        />
         <button
           type="button"
           aria-label="Swap text and background"
           title="Swap text and background"
-          onClick={() => {
-            setForeground(background);
-            setBackground(foreground);
-          }}
+          onClick={() => editPair(background, foreground)}
           className="teul-hover"
           style={{ ...buttonStyle(theme), width: '32px', padding: 0, flex: 'none' }}
         >
           <ArrowLeftRight size={15} />
         </button>
-        <ColorField label="Background" value={background} onChange={setBackground} theme={theme} />
+        <ColorField
+          label="Background"
+          value={background}
+          onChange={surface => editPair(foreground, surface)}
+          theme={theme}
+        />
       </div>
-      <p style={{ ...paragraph, marginTop: '6px' }}>
-        Manual hex and accepted selection values are evaluated as sRGB.
-      </p>
 
       {recentColors.length > 0 && (
         <div style={{ marginTop: '10px' }}>
@@ -463,7 +426,7 @@ export const AccessibilityTab: React.FC<AccessibilityTabProps> = ({
                 type="button"
                 title={`${color.name} ${color.hex}`}
                 aria-label={`Use ${color.name} ${color.hex} as foreground`}
-                onClick={() => setForeground(color.hex)}
+                onClick={() => editPair(color.hex, background)}
                 style={{
                   width: '28px',
                   height: '28px',
@@ -479,107 +442,141 @@ export const AccessibilityTab: React.FC<AccessibilityTabProps> = ({
         </div>
       )}
 
-      {/* Color vision: the pair under every condition at once. */}
-      <SectionLabel isDark={isDark} aside="Approximate">
-        How others see it
-      </SectionLabel>
-      <div
-        role="group"
-        aria-label="Color vision simulation"
-        style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '6px' }}
-      >
-        {CVD_TYPES.map(type => {
-          const selected = type === cvdType;
-          return (
-            <button
-              key={type}
-              type="button"
-              aria-pressed={selected}
-              title={`${CVD_INFO[type].name} - ${CVD_INFO[type].prevalence}`}
-              data-teul-cvd={type}
-              onClick={() => setCvdType(type)}
+      <div style={{ marginTop: '20px', borderBottom: `1px solid ${theme.border}` }}>
+        <Disclosure isDark={isDark} summary="Contrast details">
+          {wcag && (
+            <div role="group" aria-label="WCAG 2.2 pair thresholds">
+              {results.map(result => (
+                <div
+                  key={result.label}
+                  data-teul-wcag-result={result.pass ? 'pass' : 'fail'}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '48px 1fr auto',
+                    gap: '8px',
+                    padding: '4px 0',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  <strong style={{ color: result.pass ? theme.ok : theme.no, fontWeight: 600 }}>
+                    {result.pass ? 'Passes' : 'Fails'}
+                  </strong>
+                  <span style={{ color: theme.text }}>{result.label}</span>
+                  <span>needs {result.need}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <p style={{ ...paragraph, marginTop: '6px' }}>
+            WCAG 2.2 uses the unrounded ratio. Manual hex and accepted selection values are
+            evaluated as sRGB.
+          </p>
+        </Disclosure>
+        <Disclosure isDark={isDark} summary="Color vision simulation">
+          <p style={{ ...paragraph, marginBottom: '10px' }}>
+            These previews are approximate. Choose one to test other colors.
+          </p>
+          <div
+            role="group"
+            aria-label="Color vision simulation"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(94px, 1fr))',
+              gap: '6px',
+            }}
+          >
+            {CVD_TYPES.map(type => {
+              const selected = type === cvdType;
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  aria-pressed={selected}
+                  title={`${CVD_INFO[type].name} - ${CVD_INFO[type].prevalence}`}
+                  data-teul-cvd={type}
+                  onClick={() => setCvdType(type)}
+                  style={{
+                    minWidth: 0,
+                    // A button centres its content: a two-line name must not push its tile up.
+                    alignSelf: 'start',
+                    padding: 0,
+                    border: 0,
+                    background: 'none',
+                    color: theme.textMuted,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    fontFamily: 'inherit',
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      height: '48px',
+                      borderRadius: '8px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: simulate(background, type),
+                      color: simulate(foreground, type),
+                      fontSize: '20px',
+                      fontWeight: 600,
+                      boxShadow: selected
+                        ? `0 0 0 2px ${theme.bg}, 0 0 0 3px ${theme.text}`
+                        : `inset 0 0 0 1px ${theme.border}`,
+                    }}
+                  >
+                    Aa
+                  </span>
+                  <span
+                    style={{
+                      display: 'block',
+                      marginTop: '4px',
+                      overflowWrap: 'anywhere',
+                      fontSize: typeScale.meta,
+                      lineHeight: 1.25,
+                      color: selected ? theme.text : theme.textMuted,
+                      fontWeight: selected ? 600 : 400,
+                    }}
+                  >
+                    {CVD_SHORT_NAME[type]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p style={{ ...paragraph, marginTop: '8px' }} data-teul-cvd-description="">
+            <strong style={{ color: theme.text, fontWeight: 600 }}>{CVD_INFO[cvdType].name}</strong>{' '}
+            · {CVD_INFO[cvdType].prevalence}. {CVD_INFO[cvdType].description}
+          </p>
+          {isAnomaly && (
+            <label
               style={{
-                minWidth: 0,
-                // A button centres its content: a two-line name must not push its tile up.
-                alignSelf: 'start',
-                padding: 0,
-                border: 0,
-                background: 'none',
+                display: 'grid',
+                gridTemplateColumns: 'auto minmax(0, 1fr) 40px',
+                alignItems: 'center',
+                gap: '10px',
+                marginTop: '8px',
                 color: theme.textMuted,
-                cursor: 'pointer',
-                textAlign: 'left',
-                fontFamily: 'inherit',
+                fontSize: typeScale.meta,
               }}
             >
-              <span
-                aria-hidden="true"
-                style={{
-                  height: '48px',
-                  borderRadius: '8px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: simulate(background, type),
-                  color: simulate(foreground, type),
-                  fontSize: '20px',
-                  fontWeight: 600,
-                  boxShadow: selected
-                    ? `0 0 0 2px ${theme.bg}, 0 0 0 3px ${theme.text}`
-                    : `inset 0 0 0 1px ${theme.border}`,
-                }}
-              >
-                Aa
+              Severity
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value={severity}
+                onChange={e => setSeverity(Number(e.target.value))}
+                style={{ width: '100%', accentColor: theme.text }}
+                aria-label="Adjust severity level"
+              />
+              <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                {severity}%
               </span>
-              <span
-                style={{
-                  display: 'block',
-                  marginTop: '4px',
-                  fontSize: typeScale.meta,
-                  lineHeight: 1.25,
-                  color: selected ? theme.text : theme.textMuted,
-                  fontWeight: selected ? 600 : 400,
-                }}
-              >
-                {CVD_SHORT_NAME[type]}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <p style={{ ...paragraph, marginTop: '8px' }} data-teul-cvd-description="">
-        <strong style={{ color: theme.text, fontWeight: 600 }}>{CVD_INFO[cvdType].name}</strong> ·{' '}
-        {CVD_INFO[cvdType].prevalence}. {CVD_INFO[cvdType].description}
-      </p>
-      {isAnomaly && (
-        <label
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'auto minmax(0, 1fr) 40px',
-            alignItems: 'center',
-            gap: '10px',
-            marginTop: '8px',
-            color: theme.textMuted,
-            fontSize: typeScale.meta,
-          }}
-        >
-          Severity
-          <input
-            type="range"
-            min="0"
-            max="100"
-            value={severity}
-            onChange={e => setSeverity(Number(e.target.value))}
-            style={{ width: '100%', accentColor: theme.text }}
-            aria-label="Adjust severity level"
-          />
-          <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-            {severity}%
-          </span>
-        </label>
-      )}
+            </label>
+          )}
 
-      <div style={{ marginTop: '14px', borderBottom: `1px solid ${theme.border}` }}>
-        <Disclosure isDark={isDark} summary="Test colors">
+          <SectionLabel isDark={isDark}>Test colors</SectionLabel>
           <div
             style={{
               display: 'flex',
@@ -601,44 +598,44 @@ export const AccessibilityTab: React.FC<AccessibilityTabProps> = ({
           </div>
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
             {testColors.map((color, i) => (
-              <div
-                key={i}
-                style={{
-                  width: '40px',
-                  height: '40px',
-                  borderRadius: '8px',
-                  backgroundColor: color,
-                  boxShadow: `inset 0 0 0 1px ${theme.border}`,
-                  position: 'relative',
-                  cursor: 'pointer',
-                }}
-              >
-                <input
-                  type="color"
-                  value={color}
-                  onChange={e =>
-                    setTestColors(prev =>
-                      prev.map((item, index) => (index === i ? e.target.value : item))
-                    )
-                  }
+              <div key={i} style={{ position: 'relative', padding: '12px 12px 0 0' }}>
+                <div
                   style={{
-                    position: 'absolute',
-                    inset: 0,
-                    opacity: 0,
-                    cursor: 'pointer',
-                    width: '100%',
-                    height: '100%',
+                    width: 40,
+                    height: 40,
+                    borderRadius: 8,
+                    backgroundColor: color,
+                    position: 'relative',
+                    boxShadow: `inset 0 0 0 1px ${theme.border}`,
                   }}
-                  aria-label={`Test color ${i + 1}`}
-                />
+                >
+                  <input
+                    type="color"
+                    value={color}
+                    onChange={e =>
+                      setTestColors(prev =>
+                        prev.map((item, index) => (index === i ? e.target.value : item))
+                      )
+                    }
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      opacity: 0,
+                      cursor: 'pointer',
+                      width: '100%',
+                      height: '100%',
+                    }}
+                    aria-label={`Test color ${i + 1}`}
+                  />
+                </div>
                 {testColors.length > 2 && (
                   <button
                     type="button"
                     onClick={() => setTestColors(prev => prev.filter((_, index) => index !== i))}
                     style={{
                       position: 'absolute',
-                      top: '-12px',
-                      right: '-12px',
+                      top: 0,
+                      right: 0,
                       width: '28px',
                       height: '28px',
                       padding: 0,
@@ -668,31 +665,26 @@ export const AccessibilityTab: React.FC<AccessibilityTabProps> = ({
                     </span>
                   </button>
                 )}
+                <div
+                  title={`Simulated: ${simulatedColors[i]}`}
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 8,
+                    marginTop: 8,
+                    backgroundColor: simulatedColors[i],
+                    boxShadow: `inset 0 0 0 1px ${theme.border}`,
+                  }}
+                />
               </div>
             ))}
           </div>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '8px' }}>
-            {simulatedColors.map((color, i) => (
-              <div
-                key={i}
-                style={{
-                  width: '40px',
-                  height: '40px',
-                  borderRadius: '8px',
-                  backgroundColor: color,
-                  boxShadow: `inset 0 0 0 1px ${theme.border}`,
-                }}
-                title={`Simulated: ${color}`}
-              />
-            ))}
-          </div>
           <p style={{ ...paragraph, marginTop: '10px' }}>
-            <strong>Tip:</strong> Blue and orange can remain distinguishable for many viewers, but
-            verify the specific colors and do not rely on color alone.
+            Use labels or shapes alongside color to distinguish items.
           </p>
         </Disclosure>
 
-        <Disclosure isDark={isDark} summary="APCA perceptual contrast (experimental)">
+        <Disclosure isDark={isDark} summary="APCA contrast (experimental)">
           {contrastResult && (
             <>
               <div style={{ color: theme.textMuted, marginBottom: '4px' }}>
@@ -766,9 +758,11 @@ export const AccessibilityTab: React.FC<AccessibilityTabProps> = ({
               lineHeight: 1.45,
             }}
           >
-            {referenceTableSize === null
-              ? 'No practical normal-weight content-text size is listed at this Lc.'
-              : `Barlow 400 reference-table result: ${referenceTableSize}px.`}{' '}
+            {!contrastResult
+              ? 'Enter two six-digit hex colors for a result.'
+              : referenceTableSize === null
+                ? 'No practical normal-weight content-text size is listed at this Lc.'
+                : `Barlow 400 reference-table result: ${referenceTableSize}px.`}{' '}
             Numeric supplemental metadata only; Teul does not render an APCA font-size example or
             claim APCA Compatible integration.
           </div>

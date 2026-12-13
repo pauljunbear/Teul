@@ -203,7 +203,7 @@ describe('GridLibrary live fit validation', () => {
     postMessage.mockClear();
 
     const clearButton = Array.from(container.querySelectorAll('button')).find(
-      button => button.textContent === 'Clear'
+      button => button.textContent === 'Clear grids'
     );
     act(() => clearButton?.click());
     const selectionRequest = (postMessage.mock.calls as unknown as PostMessageCall[]).find(

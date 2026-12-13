@@ -18,7 +18,7 @@ import {
   type MutationOperationResultMessage,
   type NormalizedDocumentColorProfile,
 } from './types/messages';
-import { consumeRequestId, createRequestId } from './lib/requestId';
+import { consumeRequestId, createLocalId } from './lib/requestId';
 import { validateHistoricalColorDataResult } from './lib/historicalColorDataBridge';
 import {
   HISTORICAL_COLOR_DATA_SCHEMA_VERSION,
@@ -175,7 +175,9 @@ const AppContent: React.FC = () => {
   const [wernerData, setWernerData] = useState<HistoricalDataState<WernerColor>>({
     status: 'idle',
   });
-  const pendingHistoricalRequests = useRef<Partial<Record<HistoricalColorDataset, string>>>({});
+  const pendingHistoricalRequests = useRef<
+    Partial<Record<HistoricalColorDataset, { requestId: string; timer: number }>>
+  >({});
 
   const theme = isDark ? styles.dark : styles.light;
 
@@ -184,23 +186,52 @@ const AppContent: React.FC = () => {
     [updateWorkspace]
   );
 
-  const requestHistoricalData = useCallback((dataset: HistoricalColorDataset) => {
-    const requestId = createRequestId(`historical-${dataset}`);
-    pendingHistoricalRequests.current[dataset] = requestId;
-    if (dataset === 'wada') setWadaData({ status: 'loading' });
-    else setWernerData({ status: 'loading' });
-    parent.postMessage(
-      {
-        pluginMessage: {
-          type: 'get-historical-color-data',
-          schemaVersion: HISTORICAL_COLOR_DATA_SCHEMA_VERSION,
-          requestId,
-          dataset,
-        },
-      },
-      '*'
-    );
-  }, []);
+  const finishHistoricalRead = useCallback(
+    (dataset: HistoricalColorDataset, requestId: string, error?: string) => {
+      const pending = pendingHistoricalRequests.current[dataset];
+      if (!pending || pending.requestId !== requestId) return false;
+      window.clearTimeout(pending.timer);
+      delete pendingHistoricalRequests.current[dataset];
+      if (error) {
+        const state = { status: 'error' as const, message: error };
+        if (dataset === 'wada') setWadaData(state);
+        else setWernerData(state);
+      }
+      return true;
+    },
+    []
+  );
+
+  const requestHistoricalData = useCallback(
+    (dataset: HistoricalColorDataset) => {
+      if (pendingHistoricalRequests.current[dataset]) return;
+      const requestId = createLocalId(`historical-${dataset}`);
+      const unavailable = () =>
+        finishHistoricalRead(dataset, requestId, 'The color library did not respond. Try again.');
+      pendingHistoricalRequests.current[dataset] = {
+        requestId,
+        timer: window.setTimeout(unavailable, 5000),
+      };
+      if (dataset === 'wada') setWadaData({ status: 'loading' });
+      else setWernerData({ status: 'loading' });
+      try {
+        parent.postMessage(
+          {
+            pluginMessage: {
+              type: 'get-historical-color-data',
+              schemaVersion: HISTORICAL_COLOR_DATA_SCHEMA_VERSION,
+              requestId,
+              dataset,
+            },
+          },
+          '*'
+        );
+      } catch {
+        unavailable();
+      }
+    },
+    [finishHistoricalRead]
+  );
 
   const handleRailKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
@@ -243,50 +274,29 @@ const AppContent: React.FC = () => {
       ) {
         const validation = validateHistoricalColorDataResult(rawMessage);
         if (!validation.valid) {
-          const envelope = rawMessage as Partial<{
-            requestId: string;
+          const { dataset, requestId } = rawMessage as Partial<{
             dataset: HistoricalColorDataset;
+            requestId: string;
           }>;
-          const dataset = envelope.dataset;
-          if (
-            (dataset === 'wada' || dataset === 'werner') &&
-            typeof envelope.requestId === 'string' &&
-            pendingHistoricalRequests.current[dataset] === envelope.requestId &&
-            consumeRequestId(envelope.requestId)
-          ) {
-            delete pendingHistoricalRequests.current[dataset];
-            const errorState = {
-              status: 'error' as const,
-              message: 'Teul rejected an invalid historical color response. Try again.',
-            };
-            if (dataset === 'wada') setWadaData(errorState);
-            else setWernerData(errorState);
+          if ((dataset === 'wada' || dataset === 'werner') && typeof requestId === 'string') {
+            finishHistoricalRead(
+              dataset,
+              requestId,
+              'Teul rejected an invalid historical color response. Try again.'
+            );
           }
           return;
         }
-
-        const historicalMessage = validation.message;
-        if (
-          pendingHistoricalRequests.current[historicalMessage.dataset] !==
-            historicalMessage.requestId ||
-          !consumeRequestId(historicalMessage.requestId)
-        ) {
+        const result = validation.message;
+        if (!result.success) {
+          finishHistoricalRead(result.dataset, result.requestId, result.error);
           return;
         }
-        delete pendingHistoricalRequests.current[historicalMessage.dataset];
-        if (!historicalMessage.success) {
-          const errorState = {
-            status: 'error' as const,
-            message: historicalMessage.error,
-          };
-          if (historicalMessage.dataset === 'wada') setWadaData(errorState);
-          else setWernerData(errorState);
-          return;
-        }
-        if (historicalMessage.dataset === 'wada') {
-          setWadaData({ status: 'ready', records: historicalMessage.records });
+        if (!finishHistoricalRead(result.dataset, result.requestId)) return;
+        if (result.dataset === 'wada') {
+          setWadaData({ status: 'ready', records: result.records });
         } else {
-          setWernerData({ status: 'ready', records: historicalMessage.records });
+          setWernerData({ status: 'ready', records: result.records });
         }
         return;
       }
@@ -316,12 +326,12 @@ const AppContent: React.FC = () => {
     parent.postMessage({ pluginMessage: { type: 'get-document-color-profile' } }, '*');
     return () => {
       window.removeEventListener('message', handleMessage);
-      for (const requestId of Object.values(pendingHistoricalRequests.current)) {
-        if (requestId) consumeRequestId(requestId);
+      for (const pending of Object.values(pendingHistoricalRequests.current)) {
+        window.clearTimeout(pending.timer);
       }
       pendingHistoricalRequests.current = {};
     };
-  }, []);
+  }, [finishHistoricalRead]);
 
   useEffect(() => {
     if (showMore || mainSection !== 'colors') return;
@@ -398,7 +408,7 @@ const AppContent: React.FC = () => {
     <div
       style={
         {
-          height: '100vh',
+          height: '100%',
           display: 'grid',
           gridTemplateColumns: '58px minmax(0, 1fr)',
           backgroundColor: theme.bg,

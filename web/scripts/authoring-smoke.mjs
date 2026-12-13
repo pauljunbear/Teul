@@ -15,7 +15,7 @@ const checks = [],
   failures = [],
   pageErrors = [],
   timings = [];
-const generate = page => page.getByRole('button', { name: 'Generate system', exact: true });
+const generate = page => page.getByRole('button', { name: /^Generate (system|scales)$/ });
 const source = (page, index) =>
   page.getByRole('textbox', { name: `Source color ${index}`, exact: true });
 const product = page => page.locator('.product-result');

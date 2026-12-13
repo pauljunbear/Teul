@@ -46,15 +46,14 @@ function selectionStatus(
     return {
       text: (
         <>
-          Applying to <strong style={{ fontWeight: 600, color: strongColor }}>{target.name}</strong>{' '}
-          · {size}
+          <strong style={{ fontWeight: 600, color: strongColor }}>{target.name}</strong> · {size}
         </>
       ),
-      title: `Applying to ${target.name} · ${size}`,
+      title: `Selected ${target.name} · ${size}`,
       ready: true,
     };
   }
-  const text = `Applying to ${targets.length} selected targets`;
+  const text = `${targets.length} selected targets`;
   return { text, title: text, ready: true };
 }
 

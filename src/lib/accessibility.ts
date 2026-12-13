@@ -102,6 +102,14 @@ export function getWCAGRating(ratio: number): {
   };
 }
 
+// Rounding must never turn a failing ratio into an apparent pass.
+export function formatContrastValue(ratio: number, digits = 2): string {
+  const rounded = ratio.toFixed(digits);
+  return getWCAGRating(Number(rounded)).level === getWCAGRating(ratio).level
+    ? rounded
+    : `<${rounded}`;
+}
+
 /**
  * Choose the candidate with the highest exact WCAG 2.2 contrast against a
  * rendered background. The default dark value matches Teul's swatch text.

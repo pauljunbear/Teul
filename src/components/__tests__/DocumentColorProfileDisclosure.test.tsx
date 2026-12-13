@@ -71,5 +71,18 @@ describe('document color profile disclosure', () => {
     expect(container.querySelector('[aria-label="Document color profile: Display P3"]')).not.toBe(
       null
     );
+
+    const more = container.querySelector('[aria-labelledby="main-more-tab"]')!;
+    const warning = more.querySelector('[role="status"]');
+    expect(warning?.textContent).toContain('Display P3');
+    expect(warning?.closest('details')).toBeNull();
+    const sources = more.querySelector('details')!;
+    expect(sources.open).toBe(false);
+    act(() => sources.querySelector('summary')!.click());
+    expect(sources.open).toBe(true);
+    const credits = sources.querySelectorAll('summary[aria-label$="source provenance"]');
+    expect(credits).toHaveLength(2);
+    expect(sources.textContent).toContain('Getty Research Institute');
+    expect(sources.textContent).toContain('mattdesl');
   });
 });

@@ -316,16 +316,24 @@ export const MyGrids: React.FC<MyGridsProps> = ({ isDark }) => {
     >
       {/* Search and actions */}
       <div style={{ flexShrink: 0, padding: '0 12px 10px' }}>
-        <input
-          type="text"
-          aria-label="Search your grids"
-          placeholder="Search your grids..."
-          value={searchQuery}
-          onChange={e => setSearchQuery(e.target.value)}
-          style={{ ...inputStyle(ui), width: '100%' }}
-        />
-
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '8px' }}>
+        {(grids.length > 0 || searchQuery) && (
+          <input
+            type="text"
+            aria-label="Search your grids"
+            placeholder="Search your grids..."
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            style={{ ...inputStyle(ui), width: '100%' }}
+          />
+        )}
+        <div
+          style={{
+            display: 'flex',
+            gap: '6px',
+            flexWrap: 'wrap',
+            marginTop: grids.length || searchQuery ? '8px' : 0,
+          }}
+        >
           <button
             type="button"
             onClick={handleNewGrid}
@@ -333,36 +341,45 @@ export const MyGrids: React.FC<MyGridsProps> = ({ isDark }) => {
           >
             + New Grid
           </button>
-          <button type="button" onClick={handleCaptureGrid} className="teul-hover" style={secondary}>
-            Capture Selected Frame
+          <button
+            type="button"
+            onClick={handleCaptureGrid}
+            className="teul-hover"
+            style={secondary}
+          >
+            Capture frame
           </button>
           <button
             type="button"
+            title="Clear grids from the selected frames"
             onClick={() => gridController.requestClear()}
             disabled={gridController.pending}
             aria-busy={gridController.pending}
             className="teul-hover"
             style={secondary}
           >
-            Clear Selected
+            Clear grids
           </button>
-          <button
-            type="button"
-            onClick={handleExport}
-            disabled={grids.length === 0}
-            className="teul-hover"
-            style={secondary}
-          >
-            Export
-          </button>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="teul-hover"
-            style={secondary}
-          >
-            Import
-          </button>
+          {grids.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={handleExport}
+                className="teul-hover"
+                style={buttonStyle(ui, 'ghost')}
+              >
+                Export
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="teul-hover"
+                style={buttonStyle(ui, 'ghost')}
+              >
+                Import
+              </button>
+            </>
+          )}
           <input
             ref={fileInputRef}
             type="file"
@@ -457,10 +474,10 @@ export const MyGrids: React.FC<MyGridsProps> = ({ isDark }) => {
             >
               {searchQuery
                 ? 'Try a different search term'
-                : 'Save grids from the Library tab to build your collection.'}
+                : 'Create a grid, capture one from a frame, or save a preset from the library.'}
             </p>
 
-            {!searchQuery && (
+            {grids.length === 0 && (
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
@@ -474,8 +491,8 @@ export const MyGrids: React.FC<MyGridsProps> = ({ isDark }) => {
         )}
       </div>
 
-      {/* Footer with count */}
-      {grids.length > 0 && (
+      {/* Saved tab shows the total. Only repeat it when filtering. */}
+      {filteredGrids.length !== grids.length && (
         <div
           style={{
             flexShrink: 0,
@@ -487,9 +504,7 @@ export const MyGrids: React.FC<MyGridsProps> = ({ isDark }) => {
             fontVariantNumeric: 'tabular-nums',
           }}
         >
-          {filteredGrids.length === grids.length
-            ? `${grids.length} saved grid${grids.length !== 1 ? 's' : ''}`
-            : `${filteredGrids.length} of ${grids.length} grids`}
+          {filteredGrids.length} of {grids.length} grids
         </div>
       )}
 
@@ -516,9 +531,7 @@ export const MyGrids: React.FC<MyGridsProps> = ({ isDark }) => {
       {gridController.pendingChoice && (
         <GridApplyModeDialog
           isDark={isDark}
-          targetCount={gridController.pendingChoice.selection.eligibleTargets.length}
-          existingGridCount={gridController.pendingChoice.existingGridCount}
-          linkedResourceCount={gridController.pendingChoice.linkedResourceCount}
+          choice={gridController.pendingChoice}
           onChoose={gridController.chooseApply}
           onCancel={gridController.cancelApplyChoice}
         />

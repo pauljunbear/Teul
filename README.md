@@ -44,6 +44,18 @@ swatch, or historical pigment.
 
 ### Build Color Systems
 
+Choose a Wada swatch, a Wada combination or a Werner color. Open **Build
+system** and press **Compare**. The top strip for each color shows your
+selected method. **Light** and **Dark** switch the preview. **Include dark
+mode** controls the output. Open **Scale details** to see the nearest Radix
+shade. Open a contrast warning to see the affected pairs on either screen.
+
+For example, Teul Generated keeps Raw Sienna at step 9 (#BB7125). The closest
+Radix shade is Amber light 11 (#AB6400). Choosing Exact Radix gives you
+the full Amber scale, with a brighter solid fill at step 9 (#FFC53D).
+If two roles lead to the same Radix scale, Teul flags them. Choose Teul
+Generated to keep both original colors.
+
 - **Exact Radix sRGB Solid** uses the unmodified sRGB solid subset from pinned
   `@radix-ui/colors` 3.0.0. Teul's Delta E OK matcher reports which published
   mode and step selected the family; that matching method is not Radix source data.

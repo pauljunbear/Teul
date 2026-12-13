@@ -96,6 +96,7 @@ export const GridPresetCard: React.FC<GridPresetCardProps> = ({
           <span style={{ borderRadius: '3px', overflow: 'hidden', display: 'block' }}>
             <GridPreview
               config={preset.config}
+              construction={preset.construction}
               width={box.width}
               height={box.height}
               isDark={isDark}
@@ -125,13 +126,8 @@ export const GridPresetCard: React.FC<GridPresetCardProps> = ({
           }}
         >
           {gridSummary(preset.config)}
-          {fit && (
-            <>
-              {' · '}
-              <span style={{ color: fitTone(theme, fit.status), fontWeight: 600 }}>
-                {fit.status}
-              </span>
-            </>
+          {fit?.status === 'warning' && (
+            <span style={{ color: fitTone(theme, fit.status), fontWeight: 600 }}> · Check fit</span>
           )}
         </span>
       </button>

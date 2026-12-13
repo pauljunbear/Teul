@@ -8,7 +8,7 @@ import type { NormalizedDocumentColorProfile } from '../types/messages';
 import { createRequestId } from '../lib/requestId';
 import { useOptionalWorkspaceState } from '../lib/workspaceState';
 import { HistoricalColorSwatchCard } from './HistoricalColorSwatchCard';
-import { BottomSheet, Chip, Disclosure, SectionLabel } from './TeulUI';
+import { BottomSheet, Chip, Disclosure } from './TeulUI';
 import {
   ColorBrowseFrame,
   ColorSearch,
@@ -137,6 +137,7 @@ export const WernerColorsTab: React.FC<WernerColorsTabProps> = ({
   if (showColorSystem) {
     return (
       <ColorSystemBuilder
+        library="Werner"
         isOpen
         onClose={() => setShowColorSystem(false)}
         colors={colorSystemColors}
@@ -168,7 +169,7 @@ export const WernerColorsTab: React.FC<WernerColorsTabProps> = ({
           isDark={isDark}
           name={selectedColor.name}
           hex={selectedColor.hex}
-          rgb={hexChannels(selectedColor.hex)}
+          onCopy={() => copyToClipboard(selectedColor.hex, selectedColor.hex)}
           eyebrow={`${selectedColor.group}${selectedColor.characteristic ? ' · Characteristic color' : ''}`}
           headingId="werner-detail-title"
         />
@@ -178,64 +179,66 @@ export const WernerColorsTab: React.FC<WernerColorsTabProps> = ({
           onBuild={() => beginColorSystem(selectedColor)}
           onStroke={() => postColorAction('apply-stroke', selectedColor)}
           onStyle={() => postColorAction('create-style', selectedColor)}
-          onCopy={() => copyToClipboard(selectedColor.hex, selectedColor.hex)}
         />
-        <SectionLabel isDark={isDark}>
-          {selectedColor.group} · Werner’s Nomenclature, 1821
-        </SectionLabel>
-        <p style={{ ...paragraph, color: theme.text }}>{selectedText.normalized.description}</p>
-        <dl
-          style={{
-            margin: '10px 0 8px',
-            display: 'grid',
-            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-            gap: '10px',
-          }}
-        >
-          {[
-            ['Animal', selectedText.normalized.animal],
-            ['Vegetable', selectedText.normalized.vegetable],
-            ['Mineral', selectedText.normalized.mineral],
-          ]
-            .filter(([, value]) => value)
-            .map(([label, value]) => (
-              <div key={label}>
-                <dt style={{ color: theme.textMuted, fontSize: typeScale.meta }}>{label}</dt>
-                <dd
-                  style={{
-                    margin: '2px 0 0',
-                    color: theme.text,
-                    fontSize: typeScale.meta,
-                    lineHeight: 1.4,
-                  }}
-                >
-                  {value}
-                </dd>
-              </div>
-            ))}
-        </dl>
-        {selectedText.normalizations.length > 0 && (
-          <Disclosure
-            isDark={isDark}
-            summary={`Source/display differences (${selectedText.normalizations.length})`}
+        <Disclosure isDark={isDark} summary="Werner’s notes">
+          <p style={{ ...paragraph, color: theme.text }}>{selectedText.normalized.description}</p>
+          <dl
+            style={{
+              margin: '10px 0 8px',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+              gap: '10px',
+            }}
           >
-            <div style={{ display: 'grid', gap: '8px' }}>
-              {selectedText.normalizations.map(normalization => (
-                <div key={normalization.field} style={{ lineHeight: 1.45 }}>
-                  <strong style={{ color: theme.text, textTransform: 'capitalize' }}>
-                    {normalization.field}
-                  </strong>
-                  <div>Source: “{normalization.source}”</div>
-                  <div>Display: “{normalization.normalized}”</div>
-                  <div>{normalization.reasons.join(' ')}</div>
-                  {normalization.evidence.length > 0 && (
-                    <div>Evidence: {normalization.evidence.join(' ')}</div>
-                  )}
+            {[
+              ['Animal', selectedText.normalized.animal],
+              ['Vegetable', selectedText.normalized.vegetable],
+              ['Mineral', selectedText.normalized.mineral],
+            ]
+              .filter(([, value]) => value)
+              .map(([label, value]) => (
+                <div key={label}>
+                  <dt style={{ color: theme.textMuted, fontSize: typeScale.meta }}>{label}</dt>
+                  <dd
+                    style={{
+                      margin: '2px 0 0',
+                      color: theme.text,
+                      fontSize: typeScale.meta,
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    {value}
+                  </dd>
                 </div>
               ))}
-            </div>
-          </Disclosure>
-        )}
+          </dl>
+          {selectedText.normalizations.length > 0 && (
+            <Disclosure
+              isDark={isDark}
+              summary={`Source/display differences (${selectedText.normalizations.length})`}
+            >
+              <div style={{ display: 'grid', gap: '8px' }}>
+                {selectedText.normalizations.map(normalization => (
+                  <div key={normalization.field} style={{ lineHeight: 1.45 }}>
+                    <strong style={{ color: theme.text, textTransform: 'capitalize' }}>
+                      {normalization.field}
+                    </strong>
+                    <div>Source: “{normalization.source}”</div>
+                    <div>Display: “{normalization.normalized}”</div>
+                    <div>{normalization.reasons.join(' ')}</div>
+                    {normalization.evidence.length > 0 && (
+                      <div>Evidence: {normalization.evidence.join(' ')}</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </Disclosure>
+          )}
+          <p style={{ ...paragraph, marginTop: '8px' }}>
+            Patrick Syme’s 1821 second edition. Independently transcribed and sampled from the
+            public-domain Getty scan.
+          </p>
+        </Disclosure>
         <Disclosure isDark={isDark} summary="Values">
           <ColorValues
             isDark={isDark}
@@ -246,10 +249,6 @@ export const WernerColorsTab: React.FC<WernerColorsTabProps> = ({
             ]}
           />
         </Disclosure>
-        <p style={{ ...paragraph, marginTop: '8px' }}>
-          Patrick Syme’s 1821 second edition. Independently transcribed and sampled from the
-          public-domain Getty scan.
-        </p>
       </BottomSheet>
     ) : null;
 

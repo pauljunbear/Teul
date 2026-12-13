@@ -95,9 +95,8 @@ describe('color-system journeys', () => {
     expect(
       Array.from(resolver()!.querySelectorAll('button')).map(button => button.textContent)
     ).toEqual(['Update it', 'Create a copy', 'Rename']);
-    // The resolver follows the dropdown it explains.
-    const row = container.querySelector('#color-system-collision-policy')!.parentElement!;
-    expect(row.nextElementSibling).toBe(resolver());
+    expect(container.querySelector('#color-system-collision-policy')).toBeNull();
+    expect(exact('Create in Figma')).toBeUndefined();
 
     // Update it: sets the option and creates at once.
     act(() => exact('Update it')?.click());
@@ -138,6 +137,22 @@ describe('color-system journeys', () => {
     toStep2();
     // A new name has no known collision.
     expect(resolver()).toBeNull();
+  });
+
+  it('removes the last receipt as soon as another request starts, including a refusal', () => {
+    renderBuilder('Receipt retry');
+    toStep2();
+    act(() => exact('Create in Figma')?.click());
+    reply(lastCreate().requestId, { success: true, outputName: 'Receipt retry' });
+    expect(container.textContent).toContain('Created “Receipt retry”');
+    act(() => exact('Create a copy')!.click());
+    expect(lastCreate().collisionPolicy).toBe('create-copy');
+    expect(container.textContent).not.toContain('Created “');
+    reply(lastCreate().requestId, { success: false, error: 'Could not create a copy' });
+    expect(container.textContent).not.toContain('Created “');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      'Could not create a copy'
+    );
   });
 
   it('offers only Create a copy and Rename when the output is not Teul-owned', () => {
@@ -260,23 +275,19 @@ describe('color-system journeys', () => {
       expect(validateUIToPluginMessage(first).valid).toBe(true);
       reply(first.requestId, { success: true, outputName: first.scales.systemName });
 
-      act(() => exact('Create another')?.click());
-      const again = lastCreate();
-      expect(again.requestId).not.toBe(first.requestId);
-      expect(validateUIToPluginMessage(again).valid).toBe(true);
-      reply(again.requestId, { success: false, error: existsError(again.scales.systemName) });
-      expect(resolver()?.getAttribute('data-teul-collision-resolver')).toBe('exists');
-      act(() => exact('Create a copy')?.click());
+      expect(exact('Create in Figma')).toBeUndefined();
+      expect(resolver()?.getAttribute('data-teul-collision-resolver')).toBe('session');
+      act(() => exact('Create a copy')!.click());
       const copy = lastCreate();
+      expect(copy.requestId).not.toBe(first.requestId);
       expect(copy.collisionPolicy).toBe('create-copy');
       expect(validateUIToPluginMessage(copy).valid).toBe(true);
       reply(copy.requestId, { success: true, outputName: `${copy.scales.systemName} Copy` });
       expect(container.textContent).toContain(`Created “${copy.scales.systemName} Copy”`);
 
-      back();
-      act(() =>
-        container.querySelector<HTMLButtonElement>('[aria-label="Back to colors"]')?.click()
-      );
+      act(() => exact('Done')!.click());
+      expect(container.querySelector('[data-teul-system-builder]')).toBeNull();
+      expect(lastCreate()).toBe(copy);
     }
     const names = creates().map(message => message.scales.systemName);
     expect(new Set(names)).toEqual(

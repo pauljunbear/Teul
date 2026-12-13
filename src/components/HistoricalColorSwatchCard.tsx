@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { getAccessibleTextColor } from '../lib/accessibility';
+import { getAccessibleTextColor, formatContrastValue } from '../lib/accessibility';
 import { type as typeScale } from '../lib/theme';
 
 interface HistoricalColorSwatchCardProps {
@@ -24,13 +24,12 @@ export function swatchTextRating(hex: string): { label: string | null; title: st
   const label = textContrast.rating.level === 'Fail' ? null : textContrast.rating.level;
   return {
     label,
-    title: `WCAG 2.2 ${label ?? 'Fail'} for ${textContrast.hex} text on ${hex} (${textContrast.contrast.toFixed(1)}:1)`,
+    title: `WCAG 2.2 ${label ?? 'Fail'} for ${textContrast.hex} text on ${hex} (${formatContrastValue(textContrast.contrast, 1)}:1)`,
   };
 }
 
 /**
- * Shared rendered-color primitive for Teul's historical browsers: a clean square tile
- * with the color, its name and, for Wada, how many combinations it appears in.
+ * Shared rendered-color primitive for Teul's historical browsers: a square tile with the color and its name.
  *
  * The tile derives its text color from the exact pair it renders. Hex, values and the
  * WCAG label of that pair live in the color's detail sheet.
@@ -44,12 +43,22 @@ export const HistoricalColorSwatchCard: React.FC<HistoricalColorSwatchCardProps>
   ringColors,
 }) => {
   const textColor = getAccessibleTextColor(color.hex).hex;
+  const context = [
+    markerLabel,
+    trailingCount === undefined
+      ? undefined
+      : `${trailingCount} ${trailingCount === 1 ? 'pairing' : 'pairings'}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <div
       role="button"
       tabIndex={0}
       aria-label={`Open ${color.name}, ${color.hex}`}
+      title={[color.name, color.hex.toUpperCase(), context].filter(Boolean).join(' · ')}
+      aria-description={context || undefined}
       aria-current={selected ? 'true' : undefined}
       data-teul-swatch={color.hex}
       className="teul-tile"
@@ -75,40 +84,6 @@ export const HistoricalColorSwatchCard: React.FC<HistoricalColorSwatchCardProps>
         overflow: 'hidden',
       }}
     >
-      {markerLabel && (
-        <span
-          aria-label={markerLabel}
-          title={markerLabel}
-          style={{
-            position: 'absolute',
-            top: '6px',
-            right: '7px',
-            fontSize: typeScale.meta,
-            lineHeight: 1,
-            opacity: 0.85,
-          }}
-        >
-          ★
-        </span>
-      )}
-      {trailingCount !== undefined && (
-        <span
-          aria-label={`${trailingCount} combinations`}
-          title={`In ${trailingCount} combinations`}
-          style={{
-            position: 'absolute',
-            top: '6px',
-            right: '7px',
-            fontSize: typeScale.meta,
-            fontWeight: 500,
-            lineHeight: 1,
-            opacity: 0.8,
-            fontVariantNumeric: 'tabular-nums',
-          }}
-        >
-          {trailingCount}
-        </span>
-      )}
       <span
         style={{
           position: 'absolute',
